@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,7 +11,7 @@ class Settings(BaseSettings):
 
     database_url: str
     redis_url: str
-    jwt_secret: str
+    jwt_secret: str = Field(min_length=32)  # HS256 needs at least 256 bits
 
     lease_ttl: timedelta = timedelta(seconds=60)
     crm_call_timeout: timedelta = timedelta(seconds=10)

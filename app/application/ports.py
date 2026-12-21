@@ -4,18 +4,35 @@ Processes depend on these protocols only; infrastructure provides the
 implementations and `bootstrap.py` wires them together.
 """
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from types import TracebackType
-from typing import Protocol, Self
+from typing import Any, Protocol, Self
 
 from app.domain.company import Company
 from app.domain.handoff import Handoff
 from app.domain.outcomes import CrmOutcome
-from app.domain.values import CompanyId, CrmCapabilities, EventId, HandoffId, Payload
+from app.domain.values import (
+    CompanyId,
+    CrmCapabilities,
+    EventId,
+    HandoffId,
+    HandoffStatus,
+    Payload,
+)
 
 
 class Clock(Protocol):
     def now(self) -> datetime: ...
+
+
+@dataclass(frozen=True, slots=True)
+class HistoryEntry:
+    """A stored domain event, as an operator reads it."""
+
+    type: str
+    data: dict[str, Any]
+    occurred_at: datetime
 
 
 class HandoffRepository(Protocol):
@@ -34,6 +51,12 @@ class HandoffRepository(Protocol):
     async def lock_overdue(self, due_before: datetime, limit: int) -> list[Handoff]:
         """Lock pending handoffs that should have been attempted before `due_before`."""
         ...
+
+    async def list_by_status(
+        self, company_id: CompanyId, status: HandoffStatus, limit: int
+    ) -> list[Handoff]: ...
+
+    async def history(self, handoff_id: HandoffId) -> list[HistoryEntry]: ...
 
 
 class CompanyRepository(Protocol):

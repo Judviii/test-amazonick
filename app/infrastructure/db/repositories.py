@@ -5,11 +5,12 @@ from sqlalchemy import Select, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from app.application.ports import HistoryEntry
 from app.domain.company import Company
 from app.domain.handoff import Handoff
 from app.domain.values import CompanyId, EventId, HandoffId, HandoffStatus
 from app.infrastructure.db.mapping import company_from_row, handoff_from_row, handoff_to_row
-from app.infrastructure.db.tables import companies, handoffs
+from app.infrastructure.db.tables import companies, handoff_events, handoffs
 
 
 class ConcurrentUpdate(Exception):
@@ -76,6 +77,27 @@ class SqlHandoffRepository:
         )
         rows = (await self._connection.execute(statement)).mappings().all()
         return [self._track(handoff_from_row(row)) for row in rows]
+
+    async def list_by_status(
+        self, company_id: CompanyId, status: HandoffStatus, limit: int
+    ) -> list[Handoff]:
+        statement = (
+            select(handoffs)
+            .where(handoffs.c.company_id == company_id, handoffs.c.status == status)
+            .order_by(handoffs.c.created_at)
+            .limit(limit)
+        )
+        rows = (await self._connection.execute(statement)).mappings().all()
+        return [handoff_from_row(row) for row in rows]
+
+    async def history(self, handoff_id: HandoffId) -> list[HistoryEntry]:
+        statement = (
+            select(handoff_events.c.type, handoff_events.c.data, handoff_events.c.occurred_at)
+            .where(handoff_events.c.handoff_id == handoff_id)
+            .order_by(handoff_events.c.id)
+        )
+        rows = (await self._connection.execute(statement)).mappings().all()
+        return [HistoryEntry(row["type"], row["data"], row["occurred_at"]) for row in rows]
 
     async def save_changes(self) -> list[Handoff]:
         """Write changed handoffs; return every tracked one so its events can be stored."""

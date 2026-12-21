@@ -4,7 +4,7 @@ Every test starts from empty tables, two companies and an empty Redis database.
 """
 
 from collections.abc import AsyncIterator, Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import cast
 from uuid import UUID
 
@@ -19,7 +19,7 @@ from app.bootstrap import Container, build_container
 from app.config import Settings
 from app.domain.company import Company, CrmKind, DeliveryLimits
 from app.domain.handoff import Handoff
-from app.domain.values import CompanyId, EventId, HandoffId, Payload, WorkerId
+from app.domain.values import CompanyId, EventId, HandoffId, OperatorId, Payload, WorkerId
 from app.entrypoints.api.app import create_app
 from app.infrastructure.crm.fake_api import FakeCrmApi
 from app.infrastructure.db.api_keys import hash_api_key
@@ -98,6 +98,13 @@ async def history(container: Container, handoff_id: HandoffId) -> list[str]:
     )
     async with container.engine.connect() as connection:
         return list((await connection.execute(statement)).scalars())
+
+
+def operator_headers(container: Container, *companies: CompanyId) -> dict[str, str]:
+    token = container.operator_tokens().issue(
+        OperatorId("ops-1"), set(companies), timedelta(hours=1)
+    )
+    return {"Authorization": f"Bearer {token}"}
 
 
 def crm_account(container: Container, company_id: CompanyId) -> FakeCrmApi:

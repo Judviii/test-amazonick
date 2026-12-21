@@ -9,13 +9,21 @@ from app.application.ports import Clock
 from app.application.processes.delivery import DeliveryProcess
 from app.application.processes.intake import IntakeProcess
 from app.application.processes.reconciliation import ReconciliationProcess
+from app.application.processes.recovery import RecoveryProcess
 from app.config import Settings
-from app.domain.policies import AdmissionPolicy, DeliveryPolicy, IdempotencyWindow, RetryPolicy
+from app.domain.policies import (
+    AdmissionPolicy,
+    DeliveryPolicy,
+    IdempotencyWindow,
+    RecoveryPolicy,
+    RetryPolicy,
+)
 from app.domain.values import WorkerId
 from app.infrastructure.clock import SystemClock
 from app.infrastructure.crm.directory import FakeCrmDirectory
 from app.infrastructure.db.api_keys import ApiKeyAuthenticator
 from app.infrastructure.db.unit_of_work import SqlUnitOfWork
+from app.infrastructure.operator_tokens import OperatorTokens
 from app.infrastructure.outbox_dispatcher import OutboxDispatcher
 from app.infrastructure.redis.streams import (
     RedisDeliveryQueue,
@@ -61,6 +69,14 @@ class Container:
             self.delivery_policy,
             self.clock,
         )
+
+    def recovery(self) -> RecoveryProcess:
+        return RecoveryProcess(
+            self.unit_of_work, self.crm, RecoveryPolicy(IdempotencyWindow()), self.clock
+        )
+
+    def operator_tokens(self) -> OperatorTokens:
+        return OperatorTokens(self.settings.jwt_secret)
 
     def throttle(self) -> RedisCrmThrottle:
         return RedisCrmThrottle(self.redis, slot_ttl=self.settings.lease_ttl)
