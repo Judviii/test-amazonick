@@ -1,7 +1,8 @@
 """Background process that keeps work moving:
 
 - relays the outbox to Redis;
-- settles handoffs whose worker lost its lease.
+- settles handoffs whose worker lost its lease;
+- re-sends delivery messages that were lost (e.g. Redis lost data).
 
 Run several copies if needed: every job is safe to run concurrently.
 """
@@ -31,11 +32,15 @@ async def keep_running(name: str, job: Job, idle_pause: float) -> None:
 
 async def main() -> None:
     container = build_container()
+    reconciliation = container.reconciliation()
     try:
         async with asyncio.TaskGroup() as jobs:
             jobs.create_task(keep_running("outbox", container.dispatcher().dispatch_due, 0.2))
             jobs.create_task(
-                keep_running("expired leases", container.reconciliation().recover_expired_leases, 5)
+                keep_running("expired leases", reconciliation.recover_expired_leases, 5)
+            )
+            jobs.create_task(
+                keep_running("lost messages", reconciliation.redeliver_lost_messages, 30)
             )
     finally:
         await container.close()

@@ -4,7 +4,7 @@ Processes depend on these protocols only; infrastructure provides the
 implementations and `bootstrap.py` wires them together.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import TracebackType
 from typing import Protocol, Self
 
@@ -31,6 +31,10 @@ class HandoffRepository(Protocol):
         """Lock handoffs whose worker's lease ran out, skipping ones others hold."""
         ...
 
+    async def lock_overdue(self, due_before: datetime, limit: int) -> list[Handoff]:
+        """Lock pending handoffs that should have been attempted before `due_before`."""
+        ...
+
 
 class CompanyRepository(Protocol):
     async def get(self, company_id: CompanyId) -> Company | None: ...
@@ -50,6 +54,26 @@ class CrmDirectory(Protocol):
     """Finds the CRM account (credentials, endpoint) of a company."""
 
     def for_company(self, company: Company) -> CrmGateway: ...
+
+
+class CrmThrottle(Protocol):
+    """Per-company limits on CRM calls: a rate (token bucket) and a cap on calls
+    in flight. Shared by all workers."""
+
+    async def acquire(
+        self, company: Company, handoff_id: HandoffId, now: datetime
+    ) -> timedelta | None:
+        """Take a token and an in-flight slot. Return None if granted, otherwise
+        how long to wait before trying again."""
+        ...
+
+    async def release(self, company_id: CompanyId, handoff_id: HandoffId) -> None: ...
+
+
+class DeliveryQueue(Protocol):
+    async def backlog(self, company_id: CompanyId) -> int:
+        """Messages for this company that are waiting or in flight."""
+        ...
 
 
 class UnitOfWork(Protocol):

@@ -5,11 +5,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 
-from app.application.ports import Clock, CrmDirectory, CrmGateway, UnitOfWork
+from app.application.ports import Clock, CrmDirectory, CrmGateway, CrmThrottle, UnitOfWork
 from app.domain.errors import LeaseLost
 from app.domain.outcomes import CrmOutcome, Resolution
 from app.domain.policies import DeliveryPolicy
-from app.domain.values import HandoffId, Lease, Payload, WorkerId
+from app.domain.values import CompanyId, HandoffId, Lease, Payload, WorkerId
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True, slots=True)
 class _Attempt:
     handoff_id: HandoffId
+    company_id: CompanyId
     lease: Lease
     payload: Payload
     crm: CrmGateway
@@ -28,17 +29,20 @@ class _Attempt:
 
 
 class DeliveryProcess:
-    """1. take a lease (short transaction)   2. call the CRM (no transaction open)
+    """1. take a lease and a CRM slot (short transaction)
+    2. call the CRM (no transaction open)
     3. record what the policy decides, only if the lease is still ours.
 
     A delivery message is only a hint: if the handoff is not due (duplicate,
-    early or already settled), nothing happens.
+    early or already settled), nothing happens. If the company's CRM limits are
+    used up, the handoff is postponed without spending an attempt.
     """
 
     def __init__(
         self,
         uow_factory: Callable[[], UnitOfWork],
         crm_directory: CrmDirectory,
+        throttle: CrmThrottle,
         policy: DeliveryPolicy,
         clock: Clock,
         worker_id: WorkerId,
@@ -46,6 +50,7 @@ class DeliveryProcess:
     ) -> None:
         self._uow_factory = uow_factory
         self._crm_directory = crm_directory
+        self._throttle = throttle
         self._policy = policy
         self._clock = clock
         self._worker_id = worker_id
@@ -55,8 +60,11 @@ class DeliveryProcess:
         attempt = await self._start_attempt(handoff_id)
         if attempt is None:
             return None
-        outcome = await attempt.crm.create_callback(attempt.payload, attempt.idempotency_key)
-        return await self._record(attempt, outcome)
+        try:
+            outcome = await attempt.crm.create_callback(attempt.payload, attempt.idempotency_key)
+            return await self._record(attempt, outcome)
+        finally:
+            await self._throttle.release(attempt.company_id, handoff_id)
 
     async def _start_attempt(self, handoff_id: HandoffId) -> _Attempt | None:
         async with self._uow_factory() as uow:
@@ -66,11 +74,18 @@ class DeliveryProcess:
             company = await uow.companies.get(handoff.company_id)
             if company is None:
                 raise LookupError(f"company {handoff.company_id} of handoff {handoff_id} is gone")
-            lease = handoff.start_attempt(self._worker_id, self._clock.now(), self._lease_ttl)
+
+            now = self._clock.now()
+            wait = await self._throttle.acquire(company, handoff_id, now)
+            if wait is not None:
+                handoff.defer(now + wait, "company CRM limit reached", now)
+                await uow.commit()
+                return None
+
+            lease = handoff.start_attempt(self._worker_id, now, self._lease_ttl)
             await uow.commit()
-        return _Attempt(
-            handoff_id, lease, handoff.payload, self._crm_directory.for_company(company)
-        )
+        crm = self._crm_directory.for_company(company)
+        return _Attempt(handoff_id, company.id, lease, handoff.payload, crm)
 
     async def _record(self, attempt: _Attempt, outcome: CrmOutcome) -> Resolution:
         async with self._uow_factory() as uow:

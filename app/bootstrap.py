@@ -17,7 +17,12 @@ from app.infrastructure.crm.directory import FakeCrmDirectory
 from app.infrastructure.db.api_keys import ApiKeyAuthenticator
 from app.infrastructure.db.unit_of_work import SqlUnitOfWork
 from app.infrastructure.outbox_dispatcher import OutboxDispatcher
-from app.infrastructure.redis.streams import RedisStreamConsumer, RedisStreamPublisher
+from app.infrastructure.redis.streams import (
+    RedisDeliveryQueue,
+    RedisStreamConsumer,
+    RedisStreamPublisher,
+)
+from app.infrastructure.redis.throttle import RedisCrmThrottle
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +46,7 @@ class Container:
         return DeliveryProcess(
             self.unit_of_work,
             self.crm,
+            self.throttle(),
             self.delivery_policy,
             self.clock,
             worker_id,
@@ -48,7 +54,16 @@ class Container:
         )
 
     def reconciliation(self) -> ReconciliationProcess:
-        return ReconciliationProcess(self.unit_of_work, self.crm, self.delivery_policy, self.clock)
+        return ReconciliationProcess(
+            self.unit_of_work,
+            self.crm,
+            RedisDeliveryQueue(self.redis),
+            self.delivery_policy,
+            self.clock,
+        )
+
+    def throttle(self) -> RedisCrmThrottle:
+        return RedisCrmThrottle(self.redis, slot_ttl=self.settings.lease_ttl)
 
     def authenticator(self) -> ApiKeyAuthenticator:
         return ApiKeyAuthenticator(self.engine)

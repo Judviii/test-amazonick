@@ -1,7 +1,10 @@
 """Worker process: takes delivery messages from Redis and runs the delivery process.
 
-Concurrency is bounded by a semaphore: when every slot is busy the worker stops
-reading, so messages wait in Redis (backpressure) instead of piling up here.
+Backpressure, twice:
+- a semaphore bounds this worker's concurrency: when every slot is busy it stops
+  reading, and messages wait in Redis instead of piling up here;
+- companies whose CRM limits are used up are skipped when reading, so a flooding
+  company's backlog waits in its own stream while the others keep flowing.
 """
 
 import asyncio
@@ -12,10 +15,12 @@ import time
 from datetime import timedelta
 from uuid import uuid4
 
+from app.application.ports import Clock
 from app.application.processes.delivery import DeliveryProcess
 from app.bootstrap import build_container
 from app.domain.values import WorkerId
 from app.infrastructure.redis.streams import ReceivedMessage, RedisStreamConsumer
+from app.infrastructure.redis.throttle import RedisCrmThrottle
 
 logger = logging.getLogger("worker")
 
@@ -25,6 +30,8 @@ class Worker:
         self,
         consumer: RedisStreamConsumer,
         delivery: DeliveryProcess,
+        throttle: RedisCrmThrottle,
+        clock: Clock,
         concurrency: int,
         reclaim_after: timedelta,
     ) -> None:
@@ -32,6 +39,8 @@ class Worker:
         consumer before we take it over (the lease TTL: by then its owner is gone)."""
         self._consumer = consumer
         self._delivery = delivery
+        self._throttle = throttle
+        self._clock = clock
         self._slots = asyncio.Semaphore(concurrency)
         self._reclaim_after = reclaim_after
         self._last_reclaim = time.monotonic()
@@ -59,7 +68,9 @@ class Worker:
 
     async def _next_messages(self) -> list[ReceivedMessage]:
         try:
-            messages = await self._consumer.read()
+            companies = await self._consumer.active_companies()
+            ready = await self._throttle.with_capacity(companies, self._clock.now())
+            messages = await self._consumer.read(ready)
             if time.monotonic() - self._last_reclaim >= self._reclaim_after.total_seconds():
                 self._last_reclaim = time.monotonic()
                 messages += await self._consumer.claim_abandoned(self._reclaim_after)
@@ -78,6 +89,8 @@ async def main() -> None:
     worker = Worker(
         container.consumer(worker_id),
         container.delivery(worker_id),
+        container.throttle(),
+        container.clock,
         container.settings.worker_concurrency,
         container.settings.lease_ttl,
     )

@@ -98,6 +98,11 @@ class Handoff:
         self._move_to(Status.PENDING, now)
         self._record(events.DeliveryDeferred(occurred_at=now, available_at=until, reason=reason))
 
+    def request_redelivery(self, reason: str, now: datetime) -> None:
+        """Ask for a fresh delivery message without changing anything else."""
+        self._require("redeliver", Status.PENDING)
+        self._record(events.RedeliveryRequested(occurred_at=now, available_at=now, reason=reason))
+
     def resolve(self, lease: Lease, resolution: Resolution, now: datetime) -> None:
         """Apply the policy's decision about the attempt this lease belongs to."""
         if self.status is not Status.IN_PROGRESS or self.lease != lease:

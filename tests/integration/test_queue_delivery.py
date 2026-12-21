@@ -33,6 +33,8 @@ def make_worker(container: Container, name: str) -> Worker:
     return Worker(
         container.consumer(worker_id),
         container.delivery(worker_id),
+        container.throttle(),
+        container.clock,
         concurrency=1,
         reclaim_after=container.settings.lease_ttl,
     )

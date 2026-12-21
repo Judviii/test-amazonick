@@ -40,6 +40,16 @@ class RedisStreamPublisher:
             await pipe.execute()
 
 
+class RedisDeliveryQueue:
+    def __init__(self, redis: Redis) -> None:
+        self._redis = redis
+
+    async def backlog(self, company_id: CompanyId) -> int:
+        # Acknowledged messages are deleted, so the stream holds exactly the
+        # messages that are waiting or in flight.
+        return int(await self._redis.xlen(stream_key(company_id)))
+
+
 CONSUMER_GROUP = "workers"
 
 # The client runs with decode_responses=True, but redis-py types replies as
@@ -69,8 +79,15 @@ class RedisStreamConsumer:
         self._block_ms = int(block.total_seconds() * 1000)
         self._streams_with_group: set[str] = set()
 
-    async def read(self) -> list[ReceivedMessage]:
-        streams = await self._streams()
+    async def active_companies(self) -> list[CompanyId]:
+        members = cast(set[str], await self._redis.smembers(ACTIVE_COMPANIES_KEY))
+        return [CompanyId(member) for member in sorted(members)]
+
+    async def read(self, companies: Sequence[CompanyId] | None = None) -> list[ReceivedMessage]:
+        """Read at most one new message per company (all active companies by default)."""
+        if companies is None:
+            companies = await self.active_companies()
+        streams = await self._streams(companies)
         if not streams:
             return []
         response = cast(
@@ -91,7 +108,7 @@ class RedisStreamConsumer:
 
     async def claim_abandoned(self, min_idle: timedelta) -> list[ReceivedMessage]:
         claimed: list[ReceivedMessage] = []
-        for stream in await self._streams():
+        for stream in await self._streams(await self.active_companies()):
             _, entries, _ = cast(
                 tuple[str, Entries, list[str]],
                 await self._redis.xautoclaim(
@@ -113,9 +130,8 @@ class RedisStreamConsumer:
             pipe.xdel(message.stream, message.message_id)
             await pipe.execute()
 
-    async def _streams(self) -> list[str]:
-        companies = cast(set[str], await self._redis.smembers(ACTIVE_COMPANIES_KEY))
-        streams = [stream_key(CompanyId(company)) for company in sorted(companies)]
+    async def _streams(self, companies: Sequence[CompanyId]) -> list[str]:
+        streams = [stream_key(company_id) for company_id in companies]
         for stream in streams:
             if stream not in self._streams_with_group:
                 await self._create_group(stream)

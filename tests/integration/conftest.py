@@ -66,6 +66,7 @@ def make_delivery(container: Container) -> DeliveryFactory:
         return DeliveryProcess(
             container.unit_of_work,
             crm or container.crm,
+            container.throttle(),
             container.delivery_policy,
             container.clock,
             WorkerId(worker),

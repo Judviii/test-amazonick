@@ -63,6 +63,20 @@ class SqlHandoffRepository:
         rows = (await self._connection.execute(statement)).mappings().all()
         return [self._track(handoff_from_row(row)) for row in rows]
 
+    async def lock_overdue(self, due_before: datetime, limit: int) -> list[Handoff]:
+        statement = (
+            select(handoffs)
+            .where(
+                handoffs.c.status == HandoffStatus.PENDING,
+                handoffs.c.next_attempt_at < due_before,
+            )
+            .order_by(handoffs.c.next_attempt_at)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )
+        rows = (await self._connection.execute(statement)).mappings().all()
+        return [self._track(handoff_from_row(row)) for row in rows]
+
     async def save_changes(self) -> list[Handoff]:
         """Write changed handoffs; return every tracked one so its events can be stored."""
         for handoff in self._tracked.values():

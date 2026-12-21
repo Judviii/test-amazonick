@@ -42,6 +42,13 @@ class DeliveryDeferred(WorkScheduled):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class RedeliveryRequested(WorkScheduled):
+    """The delivery message was lost (e.g. Redis lost data); a new one is sent."""
+
+    reason: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class RetryScheduled(WorkScheduled):
     attempt: int
     reason: str
