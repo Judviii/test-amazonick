@@ -70,6 +70,9 @@ class Handoff:
 
     # --- Delivery --------------------------------------------------------------
 
+    def is_due(self, now: datetime) -> bool:
+        return self.status is Status.PENDING and self.next_attempt_at <= now
+
     def start_attempt(self, worker_id: WorkerId, now: datetime, lease_ttl: timedelta) -> Lease:
         self._require("start an attempt on", Status.PENDING)
         if now < self.next_attempt_at:

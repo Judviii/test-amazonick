@@ -55,10 +55,18 @@ services:
     depends_on: *after-migrations
     command: ["python", "-m", "app.entrypoints.scheduler"]
 
+  worker:
+    <<: *app
+    depends_on: *after-migrations
+    command: ["python", "-m", "app.entrypoints.worker"]
+    deploy:
+      replicas: 2
+
   tests:
     <<: *app
     profiles: ["test"]
     environment:
       DATABASE_URL: postgresql+asyncpg://handoff:handoff@postgres:5432/handoff_test
       REDIS_URL: redis://redis:6379/1
+      STREAM_BLOCK: PT0.1S
     command: ["sh", "-c", "alembic upgrade head && pytest -q"]

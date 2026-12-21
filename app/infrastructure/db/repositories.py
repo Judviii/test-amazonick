@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import Select, select, update
@@ -6,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.domain.company import Company
 from app.domain.handoff import Handoff
-from app.domain.values import CompanyId, EventId, HandoffId
+from app.domain.values import CompanyId, EventId, HandoffId, HandoffStatus
 from app.infrastructure.db.mapping import company_from_row, handoff_from_row, handoff_to_row
 from app.infrastructure.db.tables import companies, handoffs
 
@@ -49,6 +50,19 @@ class SqlHandoffRepository:
         )
         return await self._load(statement)
 
+    async def lock_expired_leases(self, now: datetime, limit: int) -> list[Handoff]:
+        statement = (
+            select(handoffs)
+            .where(
+                handoffs.c.status == HandoffStatus.IN_PROGRESS, handoffs.c.lease_expires_at <= now
+            )
+            .order_by(handoffs.c.lease_expires_at)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )
+        rows = (await self._connection.execute(statement)).mappings().all()
+        return [self._track(handoff_from_row(row)) for row in rows]
+
     async def save_changes(self) -> list[Handoff]:
         """Write changed handoffs; return every tracked one so its events can be stored."""
         for handoff in self._tracked.values():
@@ -71,13 +85,12 @@ class SqlHandoffRepository:
         row = (await self._connection.execute(statement)).mappings().one_or_none()
         if row is None:
             return None
-        handoff = handoff_from_row(row)
-        self._track(handoff)
-        return handoff
+        return self._track(handoff_from_row(row))
 
-    def _track(self, handoff: Handoff) -> None:
+    def _track(self, handoff: Handoff) -> Handoff:
         self._tracked[handoff.id] = handoff
         self._loaded_versions[handoff.id] = handoff.version
+        return handoff
 
 
 class SqlCompanyRepository:

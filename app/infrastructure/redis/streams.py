@@ -6,8 +6,12 @@ late or lost message can never corrupt anything: Postgres decides what happens.
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import timedelta
+from typing import cast
+from uuid import UUID
 
 from redis.asyncio import Redis
+from redis.exceptions import ResponseError
 
 from app.domain.values import CompanyId, HandoffId
 
@@ -34,3 +38,97 @@ class RedisStreamPublisher:
                 pipe.sadd(ACTIVE_COMPANIES_KEY, message.company_id)
                 pipe.xadd(stream_key(message.company_id), {"handoff_id": str(message.handoff_id)})
             await pipe.execute()
+
+
+CONSUMER_GROUP = "workers"
+
+# The client runs with decode_responses=True, but redis-py types replies as
+# bytes | str | Any, so replies are cast to what Redis really returns.
+Entries = list[tuple[str, dict[str, str]]]
+
+
+@dataclass(frozen=True, slots=True)
+class ReceivedMessage:
+    stream: str
+    message_id: str
+    handoff_id: HandoffId
+
+
+class RedisStreamConsumer:
+    """Reads company streams through one consumer group.
+
+    `COUNT 1` per stream on every read gives each company at most one message
+    per round, so a company with a huge backlog cannot starve the others.
+    A message stays pending until it is acknowledged; if its consumer dies,
+    another one claims it after `min_idle`.
+    """
+
+    def __init__(self, redis: Redis, consumer_name: str, block: timedelta) -> None:
+        self._redis = redis
+        self._consumer_name = consumer_name
+        self._block_ms = int(block.total_seconds() * 1000)
+        self._streams_with_group: set[str] = set()
+
+    async def read(self) -> list[ReceivedMessage]:
+        streams = await self._streams()
+        if not streams:
+            return []
+        response = cast(
+            list[tuple[str, Entries]] | None,
+            await self._redis.xreadgroup(
+                CONSUMER_GROUP,
+                self._consumer_name,
+                dict.fromkeys(streams, ">"),
+                count=1,
+                block=self._block_ms,
+            ),
+        )
+        return [
+            self._message(stream, message_id, fields)
+            for stream, entries in response or []
+            for message_id, fields in entries
+        ]
+
+    async def claim_abandoned(self, min_idle: timedelta) -> list[ReceivedMessage]:
+        claimed: list[ReceivedMessage] = []
+        for stream in await self._streams():
+            _, entries, _ = cast(
+                tuple[str, Entries, list[str]],
+                await self._redis.xautoclaim(
+                    stream,
+                    CONSUMER_GROUP,
+                    self._consumer_name,
+                    min_idle_time=int(min_idle.total_seconds() * 1000),
+                    count=100,
+                ),
+            )
+            claimed.extend(
+                self._message(stream, message_id, fields) for message_id, fields in entries
+            )
+        return claimed
+
+    async def ack(self, message: ReceivedMessage) -> None:
+        async with self._redis.pipeline(transaction=False) as pipe:
+            pipe.xack(message.stream, CONSUMER_GROUP, message.message_id)
+            pipe.xdel(message.stream, message.message_id)
+            await pipe.execute()
+
+    async def _streams(self) -> list[str]:
+        companies = cast(set[str], await self._redis.smembers(ACTIVE_COMPANIES_KEY))
+        streams = [stream_key(CompanyId(company)) for company in sorted(companies)]
+        for stream in streams:
+            if stream not in self._streams_with_group:
+                await self._create_group(stream)
+        return streams
+
+    async def _create_group(self, stream: str) -> None:
+        try:
+            await self._redis.xgroup_create(stream, CONSUMER_GROUP, id="0", mkstream=True)
+        except ResponseError as error:
+            if "BUSYGROUP" not in str(error):
+                raise
+        self._streams_with_group.add(stream)
+
+    @staticmethod
+    def _message(stream: str, message_id: str, fields: dict[str, str]) -> ReceivedMessage:
+        return ReceivedMessage(stream, message_id, HandoffId(UUID(fields["handoff_id"])))

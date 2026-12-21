@@ -1,34 +1,46 @@
-"""Background process that moves work along: relays the outbox to Redis.
+"""Background process that keeps work moving:
 
-Run several copies if needed: every step is safe to run concurrently.
+- relays the outbox to Redis;
+- settles handoffs whose worker lost its lease.
+
+Run several copies if needed: every job is safe to run concurrently.
 """
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 
 from app.bootstrap import build_container
 
 logger = logging.getLogger("scheduler")
 
-IDLE_PAUSE_SECONDS = 0.2
+Job = Callable[[], Awaitable[int]]
 
 
-async def run() -> None:
+async def keep_running(name: str, job: Job, idle_pause: float) -> None:
+    """Run `job` back to back while it finds work, pause when it finds none."""
+    while True:
+        try:
+            done = await job()
+        except Exception:
+            logger.exception("%s failed, will retry", name)
+            done = 0
+        if not done:
+            await asyncio.sleep(idle_pause)
+
+
+async def main() -> None:
     container = build_container()
-    dispatcher = container.dispatcher()
     try:
-        while True:
-            try:
-                published = await dispatcher.dispatch_due()
-            except Exception:
-                logger.exception("outbox dispatch failed, will retry")
-                published = 0
-            if not published:
-                await asyncio.sleep(IDLE_PAUSE_SECONDS)
+        async with asyncio.TaskGroup() as jobs:
+            jobs.create_task(keep_running("outbox", container.dispatcher().dispatch_due, 0.2))
+            jobs.create_task(
+                keep_running("expired leases", container.reconciliation().recover_expired_leases, 5)
+            )
     finally:
         await container.close()
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
-    asyncio.run(run())
+    asyncio.run(main())

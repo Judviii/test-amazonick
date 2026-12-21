@@ -10,7 +10,8 @@ from typing import Protocol, Self
 
 from app.domain.company import Company
 from app.domain.handoff import Handoff
-from app.domain.values import CompanyId, EventId, HandoffId
+from app.domain.outcomes import CrmOutcome
+from app.domain.values import CompanyId, CrmCapabilities, EventId, HandoffId, Payload
 
 
 class Clock(Protocol):
@@ -26,9 +27,29 @@ class HandoffRepository(Protocol):
 
     async def get_by_event(self, company_id: CompanyId, event_id: EventId) -> Handoff | None: ...
 
+    async def lock_expired_leases(self, now: datetime, limit: int) -> list[Handoff]:
+        """Lock handoffs whose worker's lease ran out, skipping ones others hold."""
+        ...
+
 
 class CompanyRepository(Protocol):
     async def get(self, company_id: CompanyId) -> Company | None: ...
+
+
+class CrmGateway(Protocol):
+    """One company's CRM account. Implementations translate transport errors into
+    outcomes and must never raise for an ordinary CRM failure."""
+
+    @property
+    def capabilities(self) -> CrmCapabilities: ...
+
+    async def create_callback(self, payload: Payload, idempotency_key: str) -> CrmOutcome: ...
+
+
+class CrmDirectory(Protocol):
+    """Finds the CRM account (credentials, endpoint) of a company."""
+
+    def for_company(self, company: Company) -> CrmGateway: ...
 
 
 class UnitOfWork(Protocol):
