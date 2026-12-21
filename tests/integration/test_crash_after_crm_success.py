@@ -1,11 +1,6 @@
-"""Scenario 3: a crash after the CRM accepted the request but before we recorded it.
-
-Nothing on our side can know whether the CRM acted, so the honest invariants are:
-- CRM A: the retry reuses the idempotency key, so the CRM ends with exactly one task,
-  as long as recovery happens while the CRM still remembers the key;
-- CRM A after the key may have expired, and CRM B always: no automatic retry; the
-  handoff waits for a person, and the CRM has exactly one task.
-"""
+# Scenario 3. Invariant: CRM A retries with the same idempotency key and ends with
+# one task. CRM A with a possibly expired key, and CRM B: no automatic retry,
+# the handoff goes to review and the CRM keeps exactly one task.
 
 from datetime import timedelta
 

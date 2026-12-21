@@ -37,7 +37,6 @@ async def own_container(app: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app(container: Container | None = None) -> FastAPI:
-    """Build the API. Pass a container to reuse its resources (tests do this)."""
     app = FastAPI(title="Handoff sync", lifespan=own_container if container is None else None)
     if container is not None:
         app.state.container = container

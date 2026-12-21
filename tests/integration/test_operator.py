@@ -1,12 +1,6 @@
-"""An operator inspects a handoff and takes a controlled recovery decision.
-
-Invariants:
-- a resend that could duplicate a CRM task needs the operator's explicit
-  confirmation that they checked the CRM;
-- a decision applies only to the version the operator saw (no double clicks,
-  no two operators acting on the same state);
-- every decision is kept in the handoff's history with who and why.
-"""
+# Invariant: a resend that could duplicate a CRM task needs explicit confirmation,
+# a decision applies only to the version the operator saw, and every decision
+# is kept in the history with who and why.
 
 from typing import Any
 from uuid import UUID
@@ -32,7 +26,6 @@ pytestmark = pytest.mark.integration
 
 
 async def in_review(container: Container, make_delivery: DeliveryFactory) -> HandoffId:
-    """A CRM B handoff whose call timed out after the CRM created the task."""
     handoff_id = await accept(container, GLOBEX)
     crm_account(container, GLOBEX).inject(Fault.TIMEOUT_AFTER_PROCESSING)
     await make_delivery().deliver(handoff_id)

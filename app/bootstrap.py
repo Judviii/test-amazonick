@@ -1,5 +1,3 @@
-"""Composition root: the only place that knows which implementation backs which port."""
-
 from dataclasses import dataclass, field
 
 from redis.asyncio import Redis

@@ -1,10 +1,5 @@
-"""Scenario 2: a crash after persistence but before work is scheduled.
-
-Invariant: an accepted handoff is always delivered to a worker at least once.
-With the transactional outbox, "persisted" and "scheduled" are one commit, so
-a crash can only delay delivery (the next dispatcher picks it up) or repeat it
-(duplicates are expected and harmless). It can never lose it.
-"""
+# Scenario 2. Invariant: persisting and scheduling are one commit, so a crash can
+# delay or repeat delivery to a worker, never lose it.
 
 import asyncio
 from collections.abc import Sequence
@@ -24,8 +19,6 @@ pytestmark = pytest.mark.integration
 
 
 class CrashAfterPublish:
-    """Publishes, then dies before the dispatcher can mark the batch as sent."""
-
     def __init__(self, inner: RedisStreamPublisher) -> None:
         self._inner = inner
 

@@ -1,5 +1,3 @@
-"""Value objects shared across the domain."""
-
 import hashlib
 import json
 from dataclasses import dataclass
@@ -26,8 +24,6 @@ class HandoffStatus(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class Payload:
-    """The callback request as the AI assistant sent it."""
-
     data: dict[str, Any]
 
     def fingerprint(self) -> str:
@@ -37,12 +33,6 @@ class Payload:
 
 @dataclass(frozen=True, slots=True)
 class Lease:
-    """Exclusive, time-limited right of one worker to deliver a handoff.
-
-    `token` is a fencing token: it grows with every attempt, so a worker that
-    lost its lease can never overwrite the result of a newer attempt.
-    """
-
     owner: WorkerId
     token: int
     expires_at: datetime
@@ -53,7 +43,5 @@ class Lease:
 
 @dataclass(frozen=True, slots=True)
 class CrmCapabilities:
-    """What a CRM can guarantee about repeated calls."""
-
     supports_idempotency: bool
     idempotency_ttl: timedelta | None = None

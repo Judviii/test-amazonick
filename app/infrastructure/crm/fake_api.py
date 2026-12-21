@@ -1,9 +1,3 @@
-"""In-memory stand-in for a CRM's remote API, with scriptable faults.
-
-It behaves like the network would: it raises transport-level errors, and a
-timeout may happen before or after the CRM created the task.
-"""
-
 from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -41,7 +35,6 @@ class CreatedTask:
 
 class FakeCrmApi:
     def __init__(self, name: str, clock: Clock, idempotency_ttl: timedelta | None) -> None:
-        """`idempotency_ttl=None` models a CRM without idempotency keys (CRM B)."""
         self._name = name
         self._clock = clock
         self._idempotency_ttl = idempotency_ttl
@@ -50,7 +43,6 @@ class FakeCrmApi:
         self.calls = 0
 
     def inject(self, *faults: Fault) -> None:
-        """The next calls fail with these faults, in order."""
         self.faults.extend(faults)
 
     async def create_task(self, payload: dict[str, Any], idempotency_key: str | None) -> str:

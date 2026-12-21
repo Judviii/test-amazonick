@@ -12,14 +12,6 @@ from app.infrastructure.db.tables import handoff_events, outbox
 
 
 class SqlUnitOfWork:
-    """A Postgres transaction around one business step.
-
-    On commit, every event raised by a tracked handoff goes to its history, and
-    every `WorkScheduled` event also becomes an outbox message, in the same
-    transaction as the state change itself. This is the transactional outbox:
-    a state change and its "please process me" message can never diverge.
-    """
-
     handoffs: SqlHandoffRepository
     companies: SqlCompanyRepository
 

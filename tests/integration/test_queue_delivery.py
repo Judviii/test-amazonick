@@ -1,9 +1,5 @@
-"""Scenario 5: duplicate or delayed queue delivery.
-
-Invariant: a delivery message is only a hint. However many copies arrive, and
-whenever they arrive, a handoff gets at most one CRM call per attempt, and a
-settled handoff gets none.
-"""
+# Scenario 5. Invariant: however many copies of a message arrive, and whenever,
+# a handoff gets at most one CRM call per attempt, and a settled one gets none.
 
 import asyncio
 from datetime import timedelta

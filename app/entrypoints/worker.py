@@ -1,12 +1,3 @@
-"""Worker process: takes delivery messages from Redis and runs the delivery process.
-
-Backpressure, twice:
-- a semaphore bounds this worker's concurrency: when every slot is busy it stops
-  reading, and messages wait in Redis instead of piling up here;
-- companies whose CRM limits are used up are skipped when reading, so a flooding
-  company's backlog waits in its own stream while the others keep flowing.
-"""
-
 import asyncio
 import logging
 import os
@@ -35,8 +26,6 @@ class Worker:
         concurrency: int,
         reclaim_after: timedelta,
     ) -> None:
-        """`reclaim_after`: how long a message may sit unacknowledged with another
-        consumer before we take it over (the lease TTL: by then its owner is gone)."""
         self._consumer = consumer
         self._delivery = delivery
         self._throttle = throttle
@@ -53,8 +42,6 @@ class Worker:
                     tasks.create_task(self._handle(message))
 
     async def handle(self, message: ReceivedMessage) -> None:
-        """Deliver, then acknowledge. If delivery crashes the message stays pending
-        and another worker reclaims it; Postgres decides whether work remains."""
         await self._delivery.deliver(message.handoff_id)
         await self._consumer.ack(message)
 

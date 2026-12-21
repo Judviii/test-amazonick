@@ -1,5 +1,3 @@
-"""Test doubles shared by unit and integration tests."""
-
 import asyncio
 from datetime import datetime, timedelta
 
@@ -10,8 +8,6 @@ from app.domain.values import CrmCapabilities, Payload
 
 
 class FakeClock:
-    """A clock that only moves when the test says so."""
-
     def __init__(self, now: datetime) -> None:
         self._now = now
 
@@ -23,12 +19,10 @@ class FakeClock:
 
 
 class ProcessKilled(Exception):
-    """Stands for the worker process dying at this exact point."""
+    pass
 
 
 class CrashAfterCrmCall:
-    """The CRM call succeeds at the CRM, then the worker dies before recording it."""
-
     def __init__(self, inner: CrmDirectory) -> None:
         self._inner = inner
 
@@ -37,9 +31,6 @@ class CrashAfterCrmCall:
 
 
 class StallBeforeCrmCall:
-    """The worker freezes (GC pause, VM migration) after taking its lease and
-    before its request reaches the CRM, until the test calls `resume()`."""
-
     def __init__(self, inner: CrmDirectory) -> None:
         self._inner = inner
         self.stalled = asyncio.Event()

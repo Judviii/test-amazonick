@@ -1,5 +1,3 @@
-"""Translation between table rows and domain objects."""
-
 import dataclasses
 from datetime import datetime
 from typing import Any

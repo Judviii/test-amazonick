@@ -1,11 +1,5 @@
-"""Company isolation: one company's flood or slow CRM must not delay the others.
-
-Invariants:
-- every read takes at most one message per company, whatever its backlog;
-- a company at its CRM limits is not read at all: its messages wait in its own
-  stream, and nobody else's work waits behind them;
-- a throttled handoff is postponed without spending an attempt.
-"""
+# Invariant: a company's flood or slow CRM does not delay other companies, and a
+# throttled handoff is postponed without spending an attempt.
 
 from datetime import timedelta
 from uuid import uuid4

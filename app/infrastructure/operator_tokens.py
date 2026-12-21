@@ -1,10 +1,3 @@
-"""Signed operator tokens (JWT, HS256).
-
-The token itself carries the operator's company scope, so every request is
-authorised without a lookup. In production an identity provider (OIDC) would
-issue these; `cli.py issue-operator-token` stands in for it locally.
-"""
-
 from datetime import UTC, datetime, timedelta
 
 import jwt

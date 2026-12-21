@@ -1,16 +1,7 @@
-"""Scenario 4: a worker stalls, loses ownership of its work, then resumes.
-
-Invariants:
-- the stale worker can never overwrite the state written by a newer owner
-  (fencing token check under a row lock);
-- what it learned late is kept in the history, and a late confirmation settles a
-  handoff that was waiting for review;
-- with CRM A the stale call reuses the idempotency key, so no duplicate task.
-
-Not guaranteed (and not claimed): with CRM B, a stale call that resumes *after*
-an operator re-sent the request creates a second task. Fencing protects our
-database, not the CRM; only an idempotent CRM can protect itself.
-"""
+# Scenario 4. Invariant: a stale worker never overwrites a newer owner's state; its
+# late answer is kept, and a late confirmation settles a review.
+# Not guaranteed: with CRM B, a stale call that resumes after an operator
+# re-sent the request creates a second task. Fencing protects our DB, not the CRM.
 
 import asyncio
 

@@ -1,11 +1,3 @@
-"""Domain events: facts about a handoff's life, recorded in its history.
-
-Events belong to the handoff that raised them, so they do not repeat its id;
-the unit of work stores them under that handoff. Events derived from
-`WorkScheduled` also mean "a worker must look at this handoff at
-`available_at`": the unit of work turns them into outbox messages.
-"""
-
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -22,7 +14,7 @@ class WorkScheduled(DomainEvent):
     available_at: datetime
 
 
-# --- Delivery ----------------------------------------------------------------
+# Delivery
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -43,8 +35,6 @@ class DeliveryDeferred(WorkScheduled):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RedeliveryRequested(WorkScheduled):
-    """The delivery message was lost (e.g. Redis lost data); a new one is sent."""
-
     reason: str
 
 
@@ -71,13 +61,11 @@ class HandoffFailed(DomainEvent):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class LateOutcomeObserved(DomainEvent):
-    """A worker that had lost its lease still got an answer from the CRM."""
-
     lease_token: int
     outcome: str
 
 
-# --- Operator recovery ---------------------------------------------------------
+# Operator recovery
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

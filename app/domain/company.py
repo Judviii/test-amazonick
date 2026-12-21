@@ -11,8 +11,6 @@ class CrmKind(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class DeliveryLimits:
-    """How hard we may call this company's CRM (agreed per company)."""
-
     requests_per_second: float = 5.0
     burst: int = 20
     max_in_flight: int = 5

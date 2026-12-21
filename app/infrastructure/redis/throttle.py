@@ -1,11 +1,3 @@
-"""Per-company CRM limits shared by every worker, enforced atomically in Redis.
-
-State per company (hash tag `{company}` keeps both keys on one cluster slot):
-- `throttle:{c}:state`  token bucket (tokens, updated) and the company's limits;
-- `throttle:{c}:slots`  calls in flight, scored by when their slot expires, so a
-  crashed worker's slot frees itself after the lease TTL.
-"""
-
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 
@@ -99,9 +91,6 @@ class RedisCrmThrottle:
     async def with_capacity(
         self, company_ids: Sequence[CompanyId], now: datetime
     ) -> list[CompanyId]:
-        """Companies that could make a CRM call right now. Read-only: the worker
-        uses it to skip throttled companies' streams, so their messages wait in
-        Redis instead of being read and bounced back."""
         async with self._redis.pipeline(transaction=False) as pipe:
             for company_id in company_ids:
                 await self._has_capacity(keys=_keys(company_id), args=[_ms(now)], client=pipe)

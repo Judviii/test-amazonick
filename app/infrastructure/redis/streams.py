@@ -1,9 +1,3 @@
-"""Delivery channel: one Redis stream per company.
-
-A message only says "look at handoff X". It carries no state, so a duplicate,
-late or lost message can never corrupt anything: Postgres decides what happens.
-"""
-
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
@@ -65,14 +59,6 @@ class ReceivedMessage:
 
 
 class RedisStreamConsumer:
-    """Reads company streams through one consumer group.
-
-    `COUNT 1` per stream on every read gives each company at most one message
-    per round, so a company with a huge backlog cannot starve the others.
-    A message stays pending until it is acknowledged; if its consumer dies,
-    another one claims it after `min_idle`.
-    """
-
     def __init__(self, redis: Redis, consumer_name: str, block: timedelta) -> None:
         self._redis = redis
         self._consumer_name = consumer_name
@@ -84,7 +70,6 @@ class RedisStreamConsumer:
         return [CompanyId(member) for member in sorted(members)]
 
     async def read(self, companies: Sequence[CompanyId] | None = None) -> list[ReceivedMessage]:
-        """Read at most one new message per company (all active companies by default)."""
         if companies is None:
             companies = await self.active_companies()
         streams = await self._streams(companies)

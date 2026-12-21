@@ -1,5 +1,3 @@
-"""The adapter must call an error "retryable" only when the CRM surely did nothing."""
-
 from datetime import timedelta
 
 import pytest

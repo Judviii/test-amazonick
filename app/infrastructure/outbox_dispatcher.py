@@ -15,14 +15,6 @@ class Publisher(Protocol):
 
 
 class OutboxDispatcher:
-    """Relays due outbox messages to the delivery channel.
-
-    Guarantee: at least once. Rows are locked with SKIP LOCKED, so several
-    dispatchers can run side by side. If we crash after publishing but before
-    the commit, the batch is published again; consumers treat messages as hints
-    and Postgres rejects the duplicate work.
-    """
-
     def __init__(
         self,
         engine: AsyncEngine,

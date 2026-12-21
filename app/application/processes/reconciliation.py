@@ -1,5 +1,3 @@
-"""Reconciliation: find work that stopped moving and set it in motion again."""
-
 from collections.abc import Callable
 from datetime import timedelta
 
@@ -31,9 +29,6 @@ class ReconciliationProcess:
         self._batch_size = batch_size
 
     async def recover_expired_leases(self) -> int:
-        """A worker that lost its lease may or may not have reached the CRM, so its
-        attempt is treated exactly like a timeout: the delivery policy decides
-        between a safe retry and a human review."""
         now = self._clock.now()
         async with self._uow_factory() as uow:
             expired = await uow.handoffs.lock_expired_leases(now, self._batch_size)
@@ -48,12 +43,6 @@ class ReconciliationProcess:
         return len(expired)
 
     async def redeliver_lost_messages(self) -> int:
-        """A pending handoff long past its time, while its company's queue is
-        empty, has lost its delivery message: send a new one.
-
-        A company whose queue still holds messages is only throttled or slow,
-        not losing work, so it is left alone (no duplicate storm on a backlog).
-        """
         now = self._clock.now()
         backlog: dict[CompanyId, int] = {}
         redelivered = 0

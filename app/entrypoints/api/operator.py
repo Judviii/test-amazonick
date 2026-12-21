@@ -1,9 +1,3 @@
-"""Operator API: inspect a handoff and take a controlled recovery decision.
-
-Paths are scoped by company. A handoff of a company outside the operator's
-token, or of another company than the path says, answers 404 like a missing one.
-"""
-
 from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID

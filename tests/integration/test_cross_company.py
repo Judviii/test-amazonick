@@ -1,11 +1,6 @@
-"""Scenario 6: an attempted cross-company read or recovery action.
-
-Invariants:
-- an operator sees and acts only on the companies in their token;
-- another company's handoff answers exactly like a missing one (404), so ids
-  cannot be probed, and a refused action changes nothing;
-- the company is taken from the credentials, never from the request body.
-"""
+# Scenario 6. Invariant: an operator reads and acts only on companies in their
+# token; another company's handoff answers like a missing one (404) and a
+# refused action changes nothing. Intake takes the company from the API key.
 
 from datetime import timedelta
 from uuid import uuid4
@@ -31,7 +26,6 @@ pytestmark = pytest.mark.integration
 
 @pytest.fixture
 async def foreign(container: Container) -> HandoffId:
-    """A GLOBEX handoff; the operator in these tests works for ACME only."""
     return await accept(container, GLOBEX)
 
 

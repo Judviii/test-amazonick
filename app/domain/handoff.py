@@ -1,9 +1,3 @@
-"""The Handoff aggregate: lifecycle rules of one callback request.
-
-The aggregate answers "is this transition allowed?" and records what happened.
-It never decides *what* to do next: that is the job of the policies.
-"""
-
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -43,8 +37,6 @@ class Handoff:
     version: int = 1
     pending_events: list[events.DomainEvent] = field(default_factory=list, repr=False)
 
-    # --- Intake ----------------------------------------------------------------
-
     @classmethod
     def accept(
         cls,
@@ -68,8 +60,6 @@ class Handoff:
         handoff._record(events.HandoffAccepted(occurred_at=now, available_at=now))
         return handoff
 
-    # --- Delivery --------------------------------------------------------------
-
     def is_due(self, now: datetime) -> bool:
         return self.status is Status.PENDING and self.next_attempt_at <= now
 
@@ -90,7 +80,6 @@ class Handoff:
         return lease
 
     def defer(self, until: datetime, reason: str, now: datetime) -> None:
-        """Postpone a pending handoff without spending an attempt (e.g. rate limit)."""
         self._require("defer", Status.PENDING)
         if until <= self.next_attempt_at:
             return  # already postponed at least this long
@@ -99,29 +88,21 @@ class Handoff:
         self._record(events.DeliveryDeferred(occurred_at=now, available_at=until, reason=reason))
 
     def request_redelivery(self, reason: str, now: datetime) -> None:
-        """Ask for a fresh delivery message without changing anything else."""
         self._require("redeliver", Status.PENDING)
         self._record(events.RedeliveryRequested(occurred_at=now, available_at=now, reason=reason))
 
     def resolve(self, lease: Lease, resolution: Resolution, now: datetime) -> None:
-        """Apply the policy's decision about the attempt this lease belongs to."""
         if self.status is not Status.IN_PROGRESS or self.lease != lease:
             raise LeaseLost(f"lease {lease.token} no longer owns handoff {self.id}")
         self._apply(resolution, now)
 
     def resolve_expired_lease(self, resolution: Resolution, now: datetime) -> None:
-        """Settle an attempt whose worker vanished without reporting an outcome."""
         self._require("recover an expired lease on", Status.IN_PROGRESS)
         if self.lease is None or not self.lease.is_expired(now):
             raise InvalidTransition("recover an active lease on", self.status)
         self._apply(resolution, now)
 
     def record_late_outcome(self, lease: Lease, resolution: Resolution, now: datetime) -> None:
-        """Keep what a worker learned after losing its lease.
-
-        A late confirmation still settles the handoff when no newer attempt is
-        running: the task exists in the CRM, so retrying or reviewing it is moot.
-        """
         self._record(
             events.LateOutcomeObserved(
                 occurred_at=now, lease_token=lease.token, outcome=type(resolution).__name__
@@ -132,8 +113,6 @@ class Handoff:
             Status.NEEDS_REVIEW,
         ):
             self._complete(resolution.external_id, now)
-
-    # --- Operator recovery -----------------------------------------------------
 
     def requeue(
         self, operator_id: OperatorId, note: str, expected_version: int, now: datetime
@@ -175,13 +154,9 @@ class Handoff:
         self._move_to(Status.CANCELLED, now)
         self._record(events.HandoffCancelled(occurred_at=now, operator_id=operator_id, note=note))
 
-    # --- Events ----------------------------------------------------------------
-
     def collect_events(self) -> list[events.DomainEvent]:
         collected, self.pending_events = self.pending_events, []
         return collected
-
-    # --- Internals -------------------------------------------------------------
 
     def _apply(self, resolution: Resolution, now: datetime) -> None:
         match resolution:

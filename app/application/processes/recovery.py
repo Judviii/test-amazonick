@@ -1,5 +1,3 @@
-"""Operator recovery: inspect a handoff and take a controlled decision about it."""
-
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -21,8 +19,6 @@ class Operator:
 
 @dataclass(frozen=True, slots=True)
 class Target:
-    """Which handoff, and the version the operator was looking at."""
-
     company_id: CompanyId
     handoff_id: HandoffId
     expected_version: int
@@ -53,10 +49,6 @@ class HandoffReport:
 
 
 class RecoveryProcess:
-    """Every read and every decision is scoped to the operator's companies, and
-    every decision is checked against the version the operator saw, so two
-    operators (or one double click) cannot both act on the same state."""
-
     def __init__(
         self,
         uow_factory: Callable[[], UnitOfWork],

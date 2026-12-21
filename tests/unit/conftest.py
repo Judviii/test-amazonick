@@ -48,7 +48,6 @@ def handoff(make_handoff: HandoffFactory) -> Handoff:
 
 @pytest.fixture
 def started(handoff: Handoff) -> tuple[Handoff, Lease]:
-    """A handoff with an attempt in flight, and the lease of that attempt."""
     lease = handoff.start_attempt(WORKER, NOW, LEASE_TTL)
     handoff.collect_events()
     return handoff, lease

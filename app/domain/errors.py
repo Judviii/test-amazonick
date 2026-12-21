@@ -2,7 +2,7 @@ from app.domain.values import HandoffStatus
 
 
 class DomainError(Exception):
-    """Base class for business rule violations."""
+    pass
 
 
 class InvalidTransition(DomainError):
@@ -13,20 +13,20 @@ class InvalidTransition(DomainError):
 
 
 class NotDue(DomainError):
-    """The handoff is pending, but its next attempt is scheduled for later."""
+    pass
 
 
 class LeaseLost(DomainError):
-    """The worker no longer owns the handoff: a newer attempt or a recovery took over."""
+    pass
 
 
 class PayloadConflict(DomainError):
-    """The same event id was submitted again with a different payload."""
+    pass
 
 
 class VersionConflict(DomainError):
-    """The operator acted on a stale view of the handoff."""
+    pass
 
 
 class ConfirmationRequired(DomainError):
-    """The action may create a duplicate in the CRM; the operator must confirm they checked."""
+    pass

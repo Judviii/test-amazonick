@@ -1,12 +1,3 @@
-"""Background process that keeps work moving:
-
-- relays the outbox to Redis;
-- settles handoffs whose worker lost its lease;
-- re-sends delivery messages that were lost (e.g. Redis lost data).
-
-Run several copies if needed: every job is safe to run concurrently.
-"""
-
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
@@ -19,7 +10,6 @@ Job = Callable[[], Awaitable[int]]
 
 
 async def keep_running(name: str, job: Job, idle_pause: float) -> None:
-    """Run `job` back to back while it finds work, pause when it finds none."""
     while True:
         try:
             done = await job()

@@ -1,6 +1,3 @@
-"""Business decisions. Pure functions of their inputs: no I/O, no clock, no randomness
-unless injected, so every rule here can be tested with a table of cases."""
-
 import random
 from collections.abc import Callable
 from datetime import datetime, timedelta
@@ -25,14 +22,10 @@ Jitter = Callable[[timedelta], timedelta]
 
 
 def equal_jitter(delay: timedelta) -> timedelta:
-    """Half of the delay is fixed, the other half random: spreads retries without
-    ever retrying immediately."""
     return delay / 2 + delay / 2 * random.random()
 
 
 class AdmissionPolicy:
-    """A repeated event id is a replay only if it carries the same request."""
-
     def ensure_replay(self, existing: Handoff, incoming: Payload) -> None:
         if existing.payload.fingerprint() != incoming.fingerprint():
             raise PayloadConflict(
@@ -41,8 +34,6 @@ class AdmissionPolicy:
 
 
 class RetryPolicy:
-    """When to try again after a failure, and when to stop."""
-
     def __init__(
         self,
         max_attempts: int = 8,
@@ -58,7 +49,6 @@ class RetryPolicy:
     def next_attempt_at(
         self, attempts: int, now: datetime, not_before: timedelta | None = None
     ) -> datetime | None:
-        """Return when to retry after `attempts` attempts, or None to give up."""
         if attempts >= self._max_attempts:
             return None
         backoff = min(self._max_delay, self._base_delay * 2 ** (attempts - 1))
@@ -69,12 +59,6 @@ class RetryPolicy:
 
 
 class IdempotencyWindow:
-    """Whether a CRM's idempotency key still protects us against a duplicate.
-
-    The safety margin absorbs clock skew between us and the CRM and the time a
-    retry spends in the queue.
-    """
-
     def __init__(self, safety_margin: timedelta = timedelta(hours=1)) -> None:
         self._safety_margin = safety_margin
 
@@ -91,13 +75,6 @@ class IdempotencyWindow:
 
 
 class DeliveryPolicy:
-    """What to do with a handoff after a CRM call (or a lost worker).
-
-    The key rule: an attempt with an unknown outcome is retried automatically only
-    while an idempotency key guarantees the retry cannot create a duplicate.
-    Otherwise a person decides.
-    """
-
     def __init__(self, retries: RetryPolicy, idempotency: IdempotencyWindow) -> None:
         self._retries = retries
         self._idempotency = idempotency
@@ -134,8 +111,6 @@ class DeliveryPolicy:
 
 
 class RecoveryPolicy:
-    """Guards operator actions that could create a duplicate in the CRM."""
-
     def __init__(self, idempotency: IdempotencyWindow) -> None:
         self._idempotency = idempotency
 

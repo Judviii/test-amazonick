@@ -1,5 +1,3 @@
-"""Delivery: hand one callback request to the company's CRM."""
-
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -29,15 +27,6 @@ class _Attempt:
 
 
 class DeliveryProcess:
-    """1. take a lease and a CRM slot (short transaction)
-    2. call the CRM (no transaction open)
-    3. record what the policy decides, only if the lease is still ours.
-
-    A delivery message is only a hint: if the handoff is not due (duplicate,
-    early or already settled), nothing happens. If the company's CRM limits are
-    used up, the handoff is postponed without spending an attempt.
-    """
-
     def __init__(
         self,
         uow_factory: Callable[[], UnitOfWork],

@@ -1,5 +1,3 @@
-"""Intake: accept a callback request exactly once per (company, event id)."""
-
 from collections.abc import Callable
 from dataclasses import dataclass
 from uuid import uuid4
@@ -24,9 +22,6 @@ class IntakeReceipt:
 
 
 class IntakeProcess:
-    """Persisting the handoff *is* scheduling it: the same transaction writes the
-    outbox message, so an accepted request can never be left unscheduled."""
-
     def __init__(
         self,
         uow_factory: Callable[[], UnitOfWork],

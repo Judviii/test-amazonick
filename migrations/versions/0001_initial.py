@@ -1,9 +1,3 @@
-"""Initial schema: companies, handoffs, their history and the outbox.
-
-Revision ID: 0001
-Revises:
-"""
-
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB, UUID

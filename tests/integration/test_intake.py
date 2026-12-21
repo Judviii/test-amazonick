@@ -1,8 +1,5 @@
-"""Scenario 1: two (or twenty) concurrent submissions of the same event.
-
-Invariant: one (company, event id) gives exactly one handoff and one outbox
-message, and every submitter gets the same handoff id back.
-"""
+# Scenario 1. Invariant: one (company, event id) gives exactly one handoff and one
+# outbox message, and every concurrent submitter gets the same handoff id.
 
 import asyncio
 

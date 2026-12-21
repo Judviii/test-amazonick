@@ -1,7 +1,5 @@
-"""Redis is a delivery channel, not a source of truth: if it loses messages
-(restart without persistence, failover), the reconciler notices pending work
-that stopped moving and sends new messages. Postgres still has every handoff.
-"""
+# Invariant: if Redis loses messages, the reconciler re-sends pending work that
+# stopped moving. Postgres still has every handoff.
 
 from datetime import timedelta
 

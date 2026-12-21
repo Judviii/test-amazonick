@@ -1,9 +1,3 @@
-"""Operational commands.
-
-python -m app.entrypoints.cli seed
-python -m app.entrypoints.cli issue-operator-token --operator ops-1 --companies acme,globex
-"""
-
 import argparse
 import asyncio
 from datetime import timedelta
@@ -25,7 +19,6 @@ DEMO_COMPANIES = {
 
 
 async def seed() -> None:
-    """Create demo companies with known API keys (local runs only)."""
     container = build_container()
     limits = DeliveryLimits()
     rows = [
@@ -55,7 +48,7 @@ def issue_operator_token(operator: str, company_ids: str, ttl_hours: float) -> N
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m app.entrypoints.cli")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("seed", help=seed.__doc__)
+    commands.add_parser("seed", help="create demo companies with known API keys")
     token = commands.add_parser("issue-operator-token", help="print a signed operator token")
     token.add_argument("--operator", required=True)
     token.add_argument("--companies", required=True, help="comma-separated company ids")

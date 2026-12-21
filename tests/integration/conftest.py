@@ -1,8 +1,3 @@
-"""Integration fixtures: real Postgres and Redis, started by docker compose.
-
-Every test starts from empty tables, two companies and an empty Redis database.
-"""
-
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime, timedelta
 from typing import cast
@@ -60,8 +55,6 @@ DeliveryFactory = Callable[..., DeliveryProcess]
 
 @pytest.fixture
 def make_delivery(container: Container) -> DeliveryFactory:
-    """A delivery process as one worker runs it, optionally with a faulty CRM link."""
-
     def make(worker: str = "worker-1", crm: CrmDirectory | None = None) -> DeliveryProcess:
         return DeliveryProcess(
             container.unit_of_work,

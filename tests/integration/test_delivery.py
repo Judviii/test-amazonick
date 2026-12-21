@@ -1,5 +1,3 @@
-"""Delivery happy path and ordinary failures, with each CRM."""
-
 from datetime import timedelta
 
 import pytest

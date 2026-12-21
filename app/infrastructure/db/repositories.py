@@ -14,13 +14,10 @@ from app.infrastructure.db.tables import companies, handoff_events, handoffs
 
 
 class ConcurrentUpdate(Exception):
-    """Someone changed the handoff since we loaded it; the transaction must be retried."""
+    pass
 
 
 class SqlHandoffRepository:
-    """Tracks every handoff it hands out, so the unit of work can save what changed
-    (with an optimistic version check) and collect the events they raised."""
-
     def __init__(self, connection: AsyncConnection) -> None:
         self._connection = connection
         self._loaded_versions: dict[HandoffId, int] = {}
@@ -100,7 +97,6 @@ class SqlHandoffRepository:
         return [HistoryEntry(row["type"], row["data"], row["occurred_at"]) for row in rows]
 
     async def save_changes(self) -> list[Handoff]:
-        """Write changed handoffs; return every tracked one so its events can be stored."""
         for handoff in self._tracked.values():
             loaded_version = self._loaded_versions[handoff.id]
             if handoff.version == loaded_version:

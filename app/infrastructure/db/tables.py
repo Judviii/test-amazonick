@@ -1,6 +1,3 @@
-"""Database schema (SQLAlchemy Core). The domain never sees these tables:
-`mapping.py` translates rows to aggregates and back."""
-
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,

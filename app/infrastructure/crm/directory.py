@@ -13,11 +13,6 @@ CAPABILITIES = {
 
 
 class FakeCrmDirectory:
-    """One fake CRM account per company, as each company has its own credentials.
-
-    In production this would read the company's CRM endpoint and secrets.
-    """
-
     def __init__(self, clock: Clock, call_timeout: timedelta) -> None:
         self._clock = clock
         self._call_timeout = call_timeout

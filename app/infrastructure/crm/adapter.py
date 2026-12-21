@@ -18,13 +18,6 @@ class CrmApi(Protocol):
 
 
 class CrmAdapter:
-    """Turns a CRM call into a business outcome.
-
-    The one rule that matters: an error is "retryable" only when we know the CRM
-    did not act on the request. Anything after the request may have reached the
-    CRM (a timeout, a dropped connection) is "ambiguous".
-    """
-
     def __init__(self, api: CrmApi, capabilities: CrmCapabilities, timeout: timedelta) -> None:
         self._api = api
         self._capabilities = capabilities
