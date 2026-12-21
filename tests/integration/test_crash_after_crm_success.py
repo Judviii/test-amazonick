@@ -11,7 +11,7 @@ from app.bootstrap import Container
 from app.domain.values import HandoffId, HandoffStatus
 from app.infrastructure.crm.fake_api import Fault
 from tests.fakes import CrashAfterCrmCall, FakeClock, ProcessKilled
-from tests.integration.conftest import (
+from tests.integration.support import (
     ACME,
     GLOBEX,
     DeliveryFactory,

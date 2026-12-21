@@ -11,7 +11,7 @@ from app.application.processes.recovery import Operator, Requeue, Target
 from app.bootstrap import Container
 from app.domain.values import CompanyId, HandoffId, HandoffStatus, OperatorId
 from tests.fakes import FakeClock, StallBeforeCrmCall
-from tests.integration.conftest import (
+from tests.integration.support import (
     ACME,
     GLOBEX,
     DeliveryFactory,

@@ -12,7 +12,7 @@ from app.bootstrap import Container
 from app.domain.values import CompanyId, HandoffId, HandoffStatus, WorkerId
 from app.infrastructure.crm.fake_api import Fault
 from tests.fakes import FakeClock
-from tests.integration.conftest import (
+from tests.integration.support import (
     ACME,
     GLOBEX,
     DeliveryFactory,

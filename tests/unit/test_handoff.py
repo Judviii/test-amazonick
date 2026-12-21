@@ -17,7 +17,8 @@ from app.domain.values import (
     OperatorId,
     Payload,
 )
-from tests.unit.conftest import LEASE_TTL, NOW, WORKER
+from tests.fakes import NOW
+from tests.unit.support import LEASE_TTL, WORKER
 
 OPERATOR = OperatorId("ops-1")
 

@@ -11,7 +11,7 @@ from httpx import AsyncClient
 from app.bootstrap import Container
 from app.domain.values import CompanyId, HandoffId, OperatorId
 from app.infrastructure.operator_tokens import OperatorTokens
-from tests.integration.conftest import (
+from tests.integration.support import (
     ACME,
     API_KEYS,
     GLOBEX,

@@ -23,7 +23,8 @@ from app.domain.policies import (
     RetryPolicy,
 )
 from app.domain.values import CrmCapabilities, Lease, Payload
-from tests.unit.conftest import CRM_A, CRM_B, NOW, HandoffFactory
+from tests.fakes import NOW
+from tests.unit.support import CRM_A, CRM_B, HandoffFactory
 
 
 def no_jitter(delay: timedelta) -> timedelta:

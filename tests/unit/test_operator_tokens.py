@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
@@ -28,9 +28,21 @@ def test_token_carries_the_operator_and_their_companies() -> None:
         ),
         OperatorTokens(SECRET).issue(OperatorId("ops-1"), {ACME}, timedelta(seconds=-1)),
         jwt.encode({"sub": "ops-1", "companies": ["acme"]}, SECRET, algorithm="HS256"),
+        jwt.encode(
+            {
+                "sub": "ops-1",
+                "role": "operator",
+                "companies": "acme",
+                "iss": "handoff-sync",
+                "aud": "operator-api",
+                "exp": datetime.now(UTC) + timedelta(hours=1),
+            },
+            SECRET,
+            algorithm="HS256",
+        ),
         "not-a-token",
     ],
-    ids=["foreign-signature", "expired", "missing-claims", "garbage"],
+    ids=["foreign-signature", "expired", "missing-claims", "companies-not-a-list", "garbage"],
 )
 def test_invalid_tokens_are_rejected(token: str) -> None:
     with pytest.raises(InvalidToken):

@@ -10,7 +10,7 @@ from app.application.processes.intake import SubmitHandoff
 from app.bootstrap import Container
 from app.domain.values import EventId, Payload
 from app.infrastructure.db.tables import handoffs, outbox
-from tests.integration.conftest import ACME, API_KEYS, GLOBEX, count_rows
+from tests.integration.support import ACME, API_KEYS, GLOBEX, count_rows
 
 pytestmark = pytest.mark.integration
 

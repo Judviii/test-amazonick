@@ -13,7 +13,7 @@ from app.infrastructure.db.tables import outbox
 from app.infrastructure.outbox_dispatcher import OutboxDispatcher
 from app.infrastructure.redis.streams import DeliveryMessage, RedisStreamPublisher
 from tests.fakes import FakeClock
-from tests.integration.conftest import ACME, accept, streamed_handoff_ids
+from tests.integration.support import ACME, accept, streamed_handoff_ids
 
 pytestmark = pytest.mark.integration
 

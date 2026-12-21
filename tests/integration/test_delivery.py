@@ -5,11 +5,10 @@ import pytest
 from app.bootstrap import Container
 from app.domain.values import CompanyId, HandoffStatus
 from app.infrastructure.crm.fake_api import Fault
-from tests.fakes import FakeClock
-from tests.integration.conftest import (
+from tests.fakes import NOW, FakeClock
+from tests.integration.support import (
     ACME,
     GLOBEX,
-    NOW,
     DeliveryFactory,
     accept,
     crm_account,

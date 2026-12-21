@@ -5,6 +5,7 @@ from enum import StrEnum
 from typing import Any
 
 from app.application.ports import Clock
+from app.infrastructure.crm.errors import CrmRejected, CrmUnavailable
 
 
 class Fault(StrEnum):
@@ -13,16 +14,6 @@ class Fault(StrEnum):
     REJECT = "reject"  # CRM answered 400: the request is invalid
     TIMEOUT_BEFORE_PROCESSING = "timeout_before_processing"  # lost on the way in
     TIMEOUT_AFTER_PROCESSING = "timeout_after_processing"  # created, answer lost
-
-
-class CrmUnavailable(Exception):
-    def __init__(self, retry_after: timedelta | None = None) -> None:
-        super().__init__("503 Service Unavailable")
-        self.retry_after = retry_after
-
-
-class CrmRejected(Exception):
-    pass
 
 
 @dataclass(frozen=True, slots=True)

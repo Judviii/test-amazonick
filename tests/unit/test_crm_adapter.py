@@ -13,15 +13,10 @@ from app.domain.values import Payload
 from app.infrastructure.crm.adapter import CrmAdapter
 from app.infrastructure.crm.fake_api import FakeCrmApi, Fault
 from tests.fakes import FakeClock
-from tests.unit.conftest import CRM_A, CRM_B, NOW
+from tests.unit.support import CRM_A, CRM_B
 
 PAYLOAD = Payload({"phone": "+380501234567"})
 TIMEOUT = timedelta(seconds=10)
-
-
-@pytest.fixture
-def clock() -> FakeClock:
-    return FakeClock(NOW)
 
 
 @pytest.fixture

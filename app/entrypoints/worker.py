@@ -39,13 +39,13 @@ class Worker:
             while True:
                 for message in await self._next_messages():
                     await self._slots.acquire()
-                    tasks.create_task(self._handle(message))
+                    tasks.create_task(self._handle_and_release(message))
 
     async def handle(self, message: ReceivedMessage) -> None:
         await self._delivery.deliver(message.handoff_id)
         await self._consumer.ack(message)
 
-    async def _handle(self, message: ReceivedMessage) -> None:
+    async def _handle_and_release(self, message: ReceivedMessage) -> None:
         try:
             await self.handle(message)
         except Exception:

@@ -10,7 +10,7 @@ from app.bootstrap import Container
 from app.domain.values import HandoffStatus
 from app.infrastructure.redis.streams import RedisDeliveryQueue, stream_key
 from tests.fakes import FakeClock
-from tests.integration.conftest import (
+from tests.integration.support import (
     ACME,
     GLOBEX,
     DeliveryFactory,

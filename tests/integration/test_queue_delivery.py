@@ -12,7 +12,7 @@ from app.entrypoints.worker import Worker
 from app.infrastructure.crm.fake_api import Fault
 from app.infrastructure.redis.streams import DeliveryMessage, RedisStreamPublisher
 from tests.fakes import FakeClock
-from tests.integration.conftest import (
+from tests.integration.support import (
     ACME,
     GLOBEX,
     DeliveryFactory,

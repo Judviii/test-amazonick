@@ -1,38 +1,20 @@
-from collections.abc import AsyncIterator, Callable
-from datetime import UTC, datetime, timedelta
-from typing import cast
-from uuid import UUID
+from collections.abc import AsyncIterator
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import Table, func, insert, select, text
+from sqlalchemy import insert, text
 
 from app.application.ports import CrmDirectory
 from app.application.processes.delivery import DeliveryProcess
-from app.application.processes.intake import SubmitHandoff
 from app.bootstrap import Container, build_container
 from app.config import Settings
-from app.domain.company import Company, CrmKind, DeliveryLimits
-from app.domain.handoff import Handoff
-from app.domain.values import CompanyId, EventId, HandoffId, OperatorId, Payload, WorkerId
+from app.domain.company import DeliveryLimits
+from app.domain.values import WorkerId
 from app.entrypoints.api.app import create_app
-from app.infrastructure.crm.fake_api import FakeCrmApi
 from app.infrastructure.db.api_keys import hash_api_key
-from app.infrastructure.db.tables import companies, handoff_events
-from app.infrastructure.redis.streams import stream_key
+from app.infrastructure.db.tables import companies
 from tests.fakes import FakeClock
-
-NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
-
-ACME = CompanyId("acme")  # CRM A: idempotency keys
-GLOBEX = CompanyId("globex")  # CRM B: no idempotency
-API_KEYS = {ACME: "acme-key", GLOBEX: "globex-key"}
-CRM_KINDS = {ACME: CrmKind.CRM_A, GLOBEX: CrmKind.CRM_B}
-
-
-@pytest.fixture
-def clock() -> FakeClock:
-    return FakeClock(NOW)
+from tests.integration.support import ACME, API_KEYS, CRM_KINDS, GLOBEX, DeliveryFactory
 
 
 @pytest.fixture
@@ -50,9 +32,6 @@ async def api(container: Container) -> AsyncIterator[AsyncClient]:
         yield client
 
 
-DeliveryFactory = Callable[..., DeliveryProcess]
-
-
 @pytest.fixture
 def make_delivery(container: Container) -> DeliveryFactory:
     def make(worker: str = "worker-1", crm: CrmDirectory | None = None) -> DeliveryProcess:
@@ -67,54 +46,6 @@ def make_delivery(container: Container) -> DeliveryFactory:
         )
 
     return make
-
-
-async def accept(
-    container: Container, company_id: CompanyId = ACME, event_id: str = "evt-1"
-) -> HandoffId:
-    command = SubmitHandoff(company_id, EventId(event_id), Payload({"phone": "+380501234567"}))
-    return (await container.intake().submit(command)).handoff_id
-
-
-async def load(container: Container, handoff_id: HandoffId) -> Handoff:
-    async with container.unit_of_work() as uow:
-        handoff = await uow.handoffs.get(handoff_id)
-    assert handoff is not None
-    return handoff
-
-
-async def history(container: Container, handoff_id: HandoffId) -> list[str]:
-    statement = (
-        select(handoff_events.c.type)
-        .where(handoff_events.c.handoff_id == handoff_id)
-        .order_by(handoff_events.c.id)
-    )
-    async with container.engine.connect() as connection:
-        return list((await connection.execute(statement)).scalars())
-
-
-def operator_headers(container: Container, *companies: CompanyId) -> dict[str, str]:
-    token = container.operator_tokens().issue(
-        OperatorId("ops-1"), set(companies), timedelta(hours=1)
-    )
-    return {"Authorization": f"Bearer {token}"}
-
-
-def crm_account(container: Container, company_id: CompanyId) -> FakeCrmApi:
-    return container.crm.account(Company(company_id, CRM_KINDS[company_id], DeliveryLimits()))
-
-
-async def count_rows(container: Container, table: Table) -> int:
-    async with container.engine.connect() as connection:
-        return (await connection.execute(select(func.count()).select_from(table))).scalar_one()
-
-
-async def streamed_handoff_ids(container: Container, company_id: CompanyId) -> list[UUID]:
-    # The client decodes responses, but redis-py types them as bytes | str.
-    entries = cast(
-        list[tuple[str, dict[str, str]]], await container.redis.xrange(stream_key(company_id))
-    )
-    return [UUID(fields["handoff_id"]) for _, fields in entries]
 
 
 async def _reset_state(container: Container) -> None:

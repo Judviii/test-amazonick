@@ -45,7 +45,10 @@ class OperatorTokens:
             raise InvalidToken(str(error)) from error
         if claims["role"] != ROLE:
             raise InvalidToken("not an operator token")
+        companies = claims["companies"]
+        if not isinstance(companies, list) or not all(isinstance(c, str) for c in companies):
+            raise InvalidToken("companies must be a list of company ids")
         return Operator(
             id=OperatorId(claims["sub"]),
-            companies=frozenset(CompanyId(company) for company in claims["companies"]),
+            companies=frozenset(CompanyId(company) for company in companies),
         )

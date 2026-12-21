@@ -10,7 +10,7 @@ from app.domain.outcomes import (
     RetryableFailure,
 )
 from app.domain.values import CrmCapabilities, Payload
-from app.infrastructure.crm.fake_api import CrmRejected, CrmUnavailable
+from app.infrastructure.crm.errors import CrmRejected, CrmUnavailable
 
 
 class CrmApi(Protocol):

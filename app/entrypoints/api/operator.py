@@ -3,9 +3,8 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-from app.application.ports import HistoryEntry
 from app.application.processes.recovery import (
     Cancel,
     Decision,
@@ -13,7 +12,6 @@ from app.application.processes.recovery import (
     ResolveManually,
     Target,
 )
-from app.domain.handoff import Handoff
 from app.domain.values import CompanyId, HandoffId, HandoffStatus
 from app.entrypoints.api.dependencies import ContainerDep, OperatorDep
 
@@ -21,6 +19,8 @@ router = APIRouter(prefix="/v1/operator/companies/{company_id}/handoffs", tags=[
 
 
 class HandoffSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     company_id: str
     event_id: str
@@ -31,35 +31,17 @@ class HandoffSummary(BaseModel):
     first_attempt_at: datetime | None
     external_id: str | None
     last_error: str | None
+    outcome_unknown: bool
     created_at: datetime
     updated_at: datetime
 
-    @classmethod
-    def of(cls, handoff: Handoff) -> "HandoffSummary":
-        return cls(
-            id=handoff.id,
-            company_id=handoff.company_id,
-            event_id=handoff.event_id,
-            status=handoff.status,
-            attempts=handoff.attempts,
-            version=handoff.version,
-            next_attempt_at=handoff.next_attempt_at,
-            first_attempt_at=handoff.first_attempt_at,
-            external_id=handoff.external_id,
-            last_error=handoff.last_error,
-            created_at=handoff.created_at,
-            updated_at=handoff.updated_at,
-        )
-
 
 class HistoryItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     type: str
     occurred_at: datetime
     data: dict[str, Any]
-
-    @classmethod
-    def of(cls, entry: HistoryEntry) -> "HistoryItem":
-        return cls(type=entry.type, occurred_at=entry.occurred_at, data=entry.data)
 
 
 class HandoffDetails(HandoffSummary):
@@ -109,7 +91,7 @@ async def list_handoffs(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[HandoffSummary]:
     found = await container.recovery().find(operator, CompanyId(company_id), status, limit)
-    return [HandoffSummary.of(handoff) for handoff in found]
+    return [HandoffSummary.model_validate(handoff) for handoff in found]
 
 
 @router.get("/{handoff_id}")
@@ -120,9 +102,9 @@ async def inspect_handoff(
         operator, CompanyId(company_id), HandoffId(handoff_id)
     )
     return HandoffDetails(
-        **HandoffSummary.of(report.handoff).model_dump(),
+        **HandoffSummary.model_validate(report.handoff).model_dump(),
         payload=report.handoff.payload.data,
-        history=[HistoryItem.of(entry) for entry in report.history],
+        history=[HistoryItem.model_validate(entry) for entry in report.history],
     )
 
 
@@ -136,4 +118,4 @@ async def decide(
 ) -> HandoffSummary:
     target = Target(CompanyId(company_id), HandoffId(handoff_id), body.expected_version)
     handoff = await container.recovery().decide(operator, target, body.to_decision(), body.note)
-    return HandoffSummary.of(handoff)
+    return HandoffSummary.model_validate(handoff)

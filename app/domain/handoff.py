@@ -15,8 +15,6 @@ from app.domain.values import (
     WorkerId,
 )
 
-Status = HandoffStatus
-
 
 @dataclass(kw_only=True, eq=False)
 class Handoff:
@@ -53,7 +51,7 @@ class Handoff:
             company_id=company_id,
             event_id=event_id,
             payload=payload,
-            status=Status.PENDING,
+            status=HandoffStatus.PENDING,
             next_attempt_at=now,
             created_at=now,
             updated_at=now,
@@ -62,10 +60,10 @@ class Handoff:
         return handoff
 
     def is_due(self, now: datetime) -> bool:
-        return self.status is Status.PENDING and self.next_attempt_at <= now
+        return self.status is HandoffStatus.PENDING and self.next_attempt_at <= now
 
     def start_attempt(self, worker_id: WorkerId, now: datetime, lease_ttl: timedelta) -> Lease:
-        self._require("start an attempt on", Status.PENDING)
+        self._require("start an attempt on", HandoffStatus.PENDING)
         if now < self.next_attempt_at:
             raise NotDue(f"next attempt is scheduled for {self.next_attempt_at.isoformat()}")
 
@@ -73,7 +71,7 @@ class Handoff:
         self.lease_token += 1
         self.first_attempt_at = self.first_attempt_at or now
         lease = Lease(owner=worker_id, token=self.lease_token, expires_at=now + lease_ttl)
-        self._move_to(Status.IN_PROGRESS, now)
+        self._move_to(HandoffStatus.IN_PROGRESS, now)
         self.lease = lease
         self._record(
             events.AttemptStarted(occurred_at=now, attempt=self.attempts, lease_token=lease.token)
@@ -81,28 +79,28 @@ class Handoff:
         return lease
 
     def defer(self, until: datetime, reason: str, now: datetime) -> None:
-        self._require("defer", Status.PENDING)
+        self._require("defer", HandoffStatus.PENDING)
         if until <= self.next_attempt_at:
             return  # already postponed at least this long
         self.next_attempt_at = until
-        self._move_to(Status.PENDING, now)
+        self._move_to(HandoffStatus.PENDING, now)
         self._record(events.DeliveryDeferred(occurred_at=now, available_at=until, reason=reason))
 
     def hold_for_review(self, review: RequireReview, now: datetime) -> None:
-        self._require("hold for review", Status.PENDING)
+        self._require("hold for review", HandoffStatus.PENDING)
         self._hold_for_review(review.reason, now)
 
     def request_redelivery(self, reason: str, now: datetime) -> None:
-        self._require("redeliver", Status.PENDING)
+        self._require("redeliver", HandoffStatus.PENDING)
         self._record(events.RedeliveryRequested(occurred_at=now, available_at=now, reason=reason))
 
     def resolve(self, lease: Lease, resolution: Resolution, now: datetime) -> None:
-        if self.status is not Status.IN_PROGRESS or self.lease != lease:
+        if self.status is not HandoffStatus.IN_PROGRESS or self.lease != lease:
             raise LeaseLost(f"lease {lease.token} no longer owns handoff {self.id}")
         self._apply(resolution, now)
 
     def resolve_expired_lease(self, resolution: Resolution, now: datetime) -> None:
-        self._require("recover an expired lease on", Status.IN_PROGRESS)
+        self._require("recover an expired lease on", HandoffStatus.IN_PROGRESS)
         if self.lease is None or not self.lease.is_expired(now):
             raise InvalidTransition("recover an active lease on", self.status)
         self._apply(resolution, now)
@@ -114,8 +112,8 @@ class Handoff:
             )
         )
         if isinstance(resolution, Complete) and self.status in (
-            Status.PENDING,
-            Status.NEEDS_REVIEW,
+            HandoffStatus.PENDING,
+            HandoffStatus.NEEDS_REVIEW,
         ):
             self._complete(resolution.external_id, now)
 
@@ -129,12 +127,12 @@ class Handoff:
         confirmed_absent_in_crm: bool = False,
     ) -> None:
         self._ensure_version(expected_version)
-        self._require("requeue", Status.NEEDS_REVIEW, Status.FAILED)
+        self._require("requeue", HandoffStatus.NEEDS_REVIEW, HandoffStatus.FAILED)
         self.attempts = 0  # a fresh retry budget; first_attempt_at is kept for the key's age
         self.next_attempt_at = now
         if confirmed_absent_in_crm:
             self.outcome_unknown = False
-        self._move_to(Status.PENDING, now)
+        self._move_to(HandoffStatus.PENDING, now)
         self._record(
             events.HandoffRequeued(
                 occurred_at=now,
@@ -154,9 +152,9 @@ class Handoff:
         now: datetime,
     ) -> None:
         self._ensure_version(expected_version)
-        self._require("resolve", Status.NEEDS_REVIEW, Status.FAILED)
+        self._require("resolve", HandoffStatus.NEEDS_REVIEW, HandoffStatus.FAILED)
         self.external_id = external_id
-        self._move_to(Status.COMPLETED, now)
+        self._move_to(HandoffStatus.COMPLETED, now)
         self._record(
             events.HandoffResolvedManually(
                 occurred_at=now, operator_id=operator_id, note=note, external_id=external_id
@@ -167,8 +165,10 @@ class Handoff:
         self, operator_id: OperatorId, note: str, expected_version: int, now: datetime
     ) -> None:
         self._ensure_version(expected_version)
-        self._require("cancel", Status.PENDING, Status.NEEDS_REVIEW, Status.FAILED)
-        self._move_to(Status.CANCELLED, now)
+        self._require(
+            "cancel", HandoffStatus.PENDING, HandoffStatus.NEEDS_REVIEW, HandoffStatus.FAILED
+        )
+        self._move_to(HandoffStatus.CANCELLED, now)
         self._record(events.HandoffCancelled(occurred_at=now, operator_id=operator_id, note=note))
 
     def collect_events(self) -> list[events.DomainEvent]:
@@ -183,7 +183,7 @@ class Handoff:
                 self.next_attempt_at = at
                 self.last_error = reason
                 self.outcome_unknown = self.outcome_unknown or outcome_unknown
-                self._move_to(Status.PENDING, now)
+                self._move_to(HandoffStatus.PENDING, now)
                 self._record(
                     events.RetryScheduled(
                         occurred_at=now, available_at=at, attempt=self.attempts, reason=reason
@@ -193,19 +193,19 @@ class Handoff:
                 self._hold_for_review(reason, now)
             case Fail(reason):
                 self.last_error = reason
-                self._move_to(Status.FAILED, now)
+                self._move_to(HandoffStatus.FAILED, now)
                 self._record(events.HandoffFailed(occurred_at=now, reason=reason))
 
     def _hold_for_review(self, reason: str, now: datetime) -> None:
         self.last_error = reason
         self.outcome_unknown = True
-        self._move_to(Status.NEEDS_REVIEW, now)
+        self._move_to(HandoffStatus.NEEDS_REVIEW, now)
         self._record(events.ReviewRequired(occurred_at=now, reason=reason))
 
     def _complete(self, external_id: str, now: datetime) -> None:
         self.external_id = external_id
         self.last_error = None
-        self._move_to(Status.COMPLETED, now)
+        self._move_to(HandoffStatus.COMPLETED, now)
         self._record(events.HandoffCompleted(occurred_at=now, external_id=external_id))
 
     def _move_to(self, status: HandoffStatus, now: datetime) -> None:

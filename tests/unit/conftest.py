@@ -1,28 +1,11 @@
-from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
 
 from app.domain.handoff import Handoff
-from app.domain.values import (
-    CompanyId,
-    CrmCapabilities,
-    EventId,
-    HandoffId,
-    Lease,
-    Payload,
-    WorkerId,
-)
-
-NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
-LEASE_TTL = timedelta(seconds=60)
-WORKER = WorkerId("worker-1")
-
-CRM_A = CrmCapabilities(supports_idempotency=True, idempotency_ttl=timedelta(hours=24))
-CRM_B = CrmCapabilities(supports_idempotency=False)
-
-HandoffFactory = Callable[..., Handoff]
+from app.domain.values import CompanyId, EventId, HandoffId, Lease, Payload
+from tests.fakes import NOW
+from tests.unit.support import LEASE_TTL, WORKER, HandoffFactory
 
 
 @pytest.fixture

@@ -10,7 +10,7 @@ from app.bootstrap import Container
 from app.domain.company import Company, CrmKind, DeliveryLimits
 from app.domain.values import CompanyId, HandoffId, HandoffStatus, WorkerId
 from tests.fakes import FakeClock
-from tests.integration.conftest import (
+from tests.integration.support import (
     ACME,
     GLOBEX,
     DeliveryFactory,

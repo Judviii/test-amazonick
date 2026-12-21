@@ -1,10 +1,12 @@
 import asyncio
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from app.application.ports import CrmDirectory, CrmGateway
 from app.domain.company import Company
 from app.domain.outcomes import CrmOutcome
 from app.domain.values import CrmCapabilities, Payload
+
+NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
 
 class FakeClock:
