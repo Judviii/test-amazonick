@@ -1,5 +1,8 @@
+name: handoff-sync
+
 x-app: &app
-  build: .
+  image: handoff-sync:latest
+  pull_policy: never  # built once by the migrate service, shared by all app services
   env_file: .env.example
   depends_on:
     postgres:
@@ -41,6 +44,9 @@ services:
 
   migrate:
     <<: *app
+    build:
+      context: .
+      target: app
     # Seeding demo companies is for local runs only.
     command: ["sh", "-c", "alembic upgrade head && python -m app.entrypoints.cli seed"]
 
@@ -64,6 +70,10 @@ services:
 
   tests:
     <<: *app
+    image: handoff-sync:test
+    build:
+      context: .
+      target: test
     profiles: ["test"]
     environment:
       DATABASE_URL: postgresql+asyncpg://handoff:handoff@postgres:5432/handoff_test
