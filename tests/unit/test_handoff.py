@@ -85,6 +85,23 @@ class TestAttempts:
         assert handoff.external_id == "crm-42"
         assert handoff.lease is None
 
+    def test_unknown_outcome_is_remembered_across_retries(
+        self, started: tuple[Handoff, Lease]
+    ) -> None:
+        handoff, lease = started
+        handoff.resolve(lease, ScheduleRetry(NOW, "timeout", outcome_unknown=True), NOW)
+        lease = handoff.start_attempt(WORKER, NOW, LEASE_TTL)
+
+        handoff.resolve(lease, ScheduleRetry(NOW, "503"), NOW)
+
+        assert handoff.outcome_unknown
+
+    def test_pending_handoff_can_be_held_for_review(self, handoff: Handoff) -> None:
+        handoff.hold_for_review(RequireReview("key may be gone"), NOW)
+
+        assert handoff.status is HandoffStatus.NEEDS_REVIEW
+        assert handoff.last_error == "key may be gone"
+
     def test_defer_postpones_without_spending_an_attempt(self, handoff: Handoff) -> None:
         until = NOW + timedelta(seconds=3)
 
@@ -162,6 +179,15 @@ class TestOperatorActions:
         assert handoff.status is HandoffStatus.PENDING
         assert handoff.attempts == 0
         assert handoff.first_attempt_at == NOW
+
+    def test_confirmed_resend_clears_the_doubt(self, started: tuple[Handoff, Lease]) -> None:
+        handoff, lease = started
+        handoff.resolve(lease, RequireReview("timeout"), NOW)
+        assert handoff.outcome_unknown
+
+        handoff.requeue(OPERATOR, "not in CRM", handoff.version, NOW, confirmed_absent_in_crm=True)
+
+        assert not handoff.outcome_unknown
 
     def test_action_on_a_stale_version_is_rejected(self, started: tuple[Handoff, Lease]) -> None:
         handoff, lease = started

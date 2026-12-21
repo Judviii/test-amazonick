@@ -93,7 +93,13 @@ class RecoveryProcess:
                     self._policy.authorize_requeue(
                         handoff, capabilities, confirmed_absent_in_crm, now
                     )
-                    handoff.requeue(operator.id, note, target.expected_version, now)
+                    handoff.requeue(
+                        operator.id,
+                        note,
+                        target.expected_version,
+                        now,
+                        confirmed_absent_in_crm=confirmed_absent_in_crm,
+                    )
                 case ResolveManually(external_id):
                     handoff.resolve_manually(
                         operator.id, external_id, note, target.expected_version, now

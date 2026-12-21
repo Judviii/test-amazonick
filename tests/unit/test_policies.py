@@ -22,7 +22,7 @@ from app.domain.policies import (
     RecoveryPolicy,
     RetryPolicy,
 )
-from app.domain.values import CrmCapabilities, Payload
+from app.domain.values import CrmCapabilities, Lease, Payload
 from tests.unit.conftest import CRM_A, CRM_B, NOW, HandoffFactory
 
 
@@ -48,6 +48,13 @@ def idempotency() -> IdempotencyWindow:
 @pytest.fixture
 def delivery(retries: RetryPolicy, idempotency: IdempotencyWindow) -> DeliveryPolicy:
     return DeliveryPolicy(retries, idempotency)
+
+
+@pytest.fixture
+def in_doubt(started: tuple[Handoff, Lease]) -> Handoff:
+    handoff, lease = started
+    handoff.resolve(lease, RequireReview("timeout"), NOW)
+    return handoff
 
 
 class TestAdmissionPolicy:
@@ -126,7 +133,11 @@ class TestDeliveryPolicy:
             (Accepted("crm-1"), CRM_B, Complete("crm-1")),
             (PermanentFailure("400 invalid phone"), CRM_A, Fail("400 invalid phone")),
             (RetryableFailure("503"), CRM_B, ScheduleRetry(NOW + timedelta(seconds=2), "503")),
-            (Ambiguous("timeout"), CRM_A, ScheduleRetry(NOW + timedelta(seconds=2), "timeout")),
+            (
+                Ambiguous("timeout"),
+                CRM_A,
+                ScheduleRetry(NOW + timedelta(seconds=2), "timeout", outcome_unknown=True),
+            ),
             (
                 Ambiguous("timeout"),
                 CRM_B,
@@ -173,23 +184,59 @@ class TestDeliveryPolicy:
         assert isinstance(resolution, RequireReview)
 
 
+class TestCheckSend:
+    def test_send_is_free_when_nothing_may_have_reached_the_crm(
+        self, delivery: DeliveryPolicy, started_handoff: Handoff
+    ) -> None:
+        assert delivery.check_send(started_handoff, CRM_B, NOW + timedelta(days=2)) is None
+
+    @pytest.mark.parametrize(
+        ("capabilities", "send_after", "held"),
+        [
+            (CRM_A, timedelta(hours=1), False),
+            (CRM_A, timedelta(hours=23), True),
+            (CRM_B, timedelta(seconds=1), True),
+        ],
+        ids=["A-key-alive", "A-key-may-expire", "B-no-key"],
+    )
+    def test_resend_after_an_unknown_outcome_needs_a_live_key(
+        self,
+        delivery: DeliveryPolicy,
+        in_doubt: Handoff,
+        capabilities: CrmCapabilities,
+        send_after: timedelta,
+        held: bool,
+    ) -> None:
+        review = delivery.check_send(in_doubt, capabilities, NOW + send_after)
+
+        assert (review is not None) is held
+
+
 class TestRecoveryPolicy:
     @pytest.fixture
     def recovery(self, idempotency: IdempotencyWindow) -> RecoveryPolicy:
         return RecoveryPolicy(idempotency)
 
-    def test_requeue_without_idempotency_needs_confirmation(
-        self, recovery: RecoveryPolicy, started_handoff: Handoff
+    def test_resend_without_idempotency_needs_confirmation(
+        self, recovery: RecoveryPolicy, in_doubt: Handoff
     ) -> None:
         with pytest.raises(ConfirmationRequired):
-            recovery.authorize_requeue(started_handoff, CRM_B, False, NOW)
+            recovery.authorize_requeue(in_doubt, CRM_B, False, NOW)
 
-    def test_requeue_is_allowed_once_the_operator_confirms(
-        self, recovery: RecoveryPolicy, started_handoff: Handoff
+    def test_resend_is_allowed_once_the_operator_confirms(
+        self, recovery: RecoveryPolicy, in_doubt: Handoff
     ) -> None:
-        recovery.authorize_requeue(started_handoff, CRM_B, True, NOW)
+        recovery.authorize_requeue(in_doubt, CRM_B, True, NOW)
 
-    def test_requeue_under_a_live_idempotency_key_needs_no_confirmation(
-        self, recovery: RecoveryPolicy, started_handoff: Handoff
+    def test_resend_under_a_live_idempotency_key_needs_no_confirmation(
+        self, recovery: RecoveryPolicy, in_doubt: Handoff
     ) -> None:
-        recovery.authorize_requeue(started_handoff, CRM_A, False, NOW)
+        recovery.authorize_requeue(in_doubt, CRM_A, False, NOW)
+
+    def test_resend_after_a_certain_failure_needs_no_confirmation(
+        self, recovery: RecoveryPolicy, started: tuple[Handoff, Lease]
+    ) -> None:
+        handoff, lease = started
+        handoff.resolve(lease, Fail("400 invalid phone"), NOW)
+
+        recovery.authorize_requeue(handoff, CRM_B, False, NOW)

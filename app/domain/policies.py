@@ -99,6 +99,17 @@ class DeliveryPolicy:
             case Ambiguous(reason):
                 return self._after_unknown_outcome(handoff, reason, capabilities, now)
 
+    def check_send(
+        self, handoff: Handoff, capabilities: CrmCapabilities, now: datetime
+    ) -> RequireReview | None:
+        # Checked again right before the call: a retry planned inside the key's window
+        # can still be sent after it, if throttling or a backlog delayed it.
+        if not handoff.outcome_unknown:
+            return None
+        if self._idempotency.covers(capabilities, handoff.first_attempt_at, now):
+            return None
+        return RequireReview("an earlier attempt may have reached the CRM and its key may be gone")
+
     def _after_unknown_outcome(
         self, handoff: Handoff, reason: str, capabilities: CrmCapabilities, now: datetime
     ) -> Resolution:
@@ -107,7 +118,7 @@ class DeliveryPolicy:
             return RequireReview(f"{reason}; outcome unknown after {handoff.attempts} attempts")
         if not self._idempotency.covers(capabilities, handoff.first_attempt_at, retry_at):
             return RequireReview(f"{reason}; a retry could create a duplicate in the CRM")
-        return ScheduleRetry(retry_at, reason)
+        return ScheduleRetry(retry_at, reason, outcome_unknown=True)
 
 
 class RecoveryPolicy:
@@ -121,7 +132,7 @@ class RecoveryPolicy:
         confirmed_absent_in_crm: bool,
         now: datetime,
     ) -> None:
-        if confirmed_absent_in_crm:
+        if confirmed_absent_in_crm or not handoff.outcome_unknown:
             return
         if self._idempotency.covers(capabilities, handoff.first_attempt_at, now):
             return

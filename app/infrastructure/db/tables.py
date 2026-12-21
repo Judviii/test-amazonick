@@ -1,5 +1,6 @@
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     Column,
     DateTime,
@@ -12,6 +13,7 @@ from sqlalchemy import (
     Table,
     Text,
     UniqueConstraint,
+    false,
     func,
     text,
 )
@@ -68,6 +70,7 @@ handoffs = Table(
     Column("first_attempt_at", TIMESTAMP),
     Column("external_id", Text),
     Column("last_error", Text),
+    Column("outcome_unknown", Boolean, nullable=False, server_default=false()),
     Column("version", Integer, nullable=False),
     Column("created_at", TIMESTAMP, nullable=False),
     Column("updated_at", TIMESTAMP, nullable=False),
@@ -84,7 +87,8 @@ handoffs = Table(
         postgresql_where=text("status = 'in_progress'"),
     ),
     Index(
-        "ix_handoffs_due",
+        "ix_handoffs_company_due",
+        "company_id",
         "next_attempt_at",
         postgresql_where=text("status = 'pending'"),
     ),

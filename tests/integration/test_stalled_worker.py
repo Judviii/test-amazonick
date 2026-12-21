@@ -7,8 +7,9 @@ import asyncio
 
 import pytest
 
+from app.application.processes.recovery import Operator, Requeue, Target
 from app.bootstrap import Container
-from app.domain.values import CompanyId, HandoffId, HandoffStatus
+from app.domain.values import CompanyId, HandoffId, HandoffStatus, OperatorId
 from tests.fakes import FakeClock, StallBeforeCrmCall
 from tests.integration.conftest import (
     ACME,
@@ -77,3 +78,32 @@ async def test_crm_b_late_confirmation_settles_the_review(
         "LateOutcomeObserved",
         "HandoffCompleted",
     ]
+
+
+async def test_crm_b_stale_call_after_an_operator_resend_creates_a_duplicate(
+    container: Container, make_delivery: DeliveryFactory, clock: FakeClock
+) -> None:
+    # Documents the limit, not a guarantee: nothing on our side can stop a call
+    # that is already on its way to a CRM without idempotency.
+    handoff_id, stall, stale_worker = await stall_and_expire(
+        container, make_delivery, clock, GLOBEX
+    )
+    seen = await load(container, handoff_id)
+    operator = Operator(OperatorId("ops-1"), frozenset({GLOBEX}))
+    await container.recovery().decide(
+        operator,
+        Target(GLOBEX, handoff_id, seen.version),
+        Requeue(confirmed_absent_in_crm=True),
+        "not in CRM yet",
+    )
+    await make_delivery(worker="fresh").deliver(handoff_id)
+
+    stall.resume()
+    await stale_worker
+
+    handoff = await load(container, handoff_id)
+    crm = crm_account(container, GLOBEX)
+    assert handoff.status is HandoffStatus.COMPLETED
+    assert len(crm.tasks) == 2
+    assert handoff.external_id == crm.tasks[0].external_id
+    assert (await history(container, handoff_id))[-1] == "LateOutcomeObserved"

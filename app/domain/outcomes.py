@@ -40,6 +40,7 @@ class Complete:
 class ScheduleRetry:
     at: datetime
     reason: str
+    outcome_unknown: bool = False
 
 
 @dataclass(frozen=True, slots=True)

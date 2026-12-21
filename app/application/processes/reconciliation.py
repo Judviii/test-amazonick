@@ -4,7 +4,6 @@ from datetime import timedelta
 from app.application.ports import Clock, CrmDirectory, DeliveryQueue, UnitOfWork
 from app.domain.outcomes import Ambiguous
 from app.domain.policies import DeliveryPolicy
-from app.domain.values import CompanyId
 
 LOST_WORKER = Ambiguous("worker lost its lease before reporting an outcome")
 
@@ -44,17 +43,15 @@ class ReconciliationProcess:
 
     async def redeliver_lost_messages(self) -> int:
         now = self._clock.now()
-        backlog: dict[CompanyId, int] = {}
-        redelivered = 0
+        due_before = now - self._lost_message_grace
         async with self._uow_factory() as uow:
-            overdue = await uow.handoffs.lock_overdue(
-                now - self._lost_message_grace, self._batch_size
-            )
+            # Overdue work of a company whose stream still has messages is a backlog,
+            # not a loss. Picking companies first keeps one company's backlog from
+            # filling the batch and hiding other companies' lost messages.
+            candidates = await uow.handoffs.companies_with_overdue(due_before)
+            stalled = [company for company in candidates if await self._queue.backlog(company) == 0]
+            overdue = await uow.handoffs.lock_overdue(stalled, due_before, self._batch_size)
             for handoff in overdue:
-                if handoff.company_id not in backlog:
-                    backlog[handoff.company_id] = await self._queue.backlog(handoff.company_id)
-                if backlog[handoff.company_id] == 0:
-                    handoff.request_redelivery("delivery message lost", now)
-                    redelivered += 1
+                handoff.request_redelivery("delivery message lost", now)
             await uow.commit()
-        return redelivered
+        return len(overdue)

@@ -1,6 +1,7 @@
 # Scenario 3. Invariant: CRM A retries with the same idempotency key and ends with
-# one task. CRM A with a possibly expired key, and CRM B: no automatic retry,
-# the handoff goes to review and the CRM keeps exactly one task.
+# one task. CRM A with a possibly expired key (checked again right before the
+# call), and CRM B: no automatic retry, the handoff goes to review and the CRM
+# keeps exactly one task.
 
 from datetime import timedelta
 
@@ -8,6 +9,7 @@ import pytest
 
 from app.bootstrap import Container
 from app.domain.values import HandoffId, HandoffStatus
+from app.infrastructure.crm.fake_api import Fault
 from tests.fakes import CrashAfterCrmCall, FakeClock, ProcessKilled
 from tests.integration.conftest import (
     ACME,
@@ -60,6 +62,21 @@ async def test_crm_a_goes_to_review_when_the_key_may_have_expired(
 
     assert (await load(container, handoff_id)).status is HandoffStatus.NEEDS_REVIEW
     assert len(crm_account(container, ACME).tasks) == 1
+
+
+async def test_crm_a_retry_delayed_past_the_key_window_is_held_for_review(
+    container: Container, make_delivery: DeliveryFactory, clock: FakeClock
+) -> None:
+    handoff_id = await accept(container, ACME)
+    crm_account(container, ACME).inject(Fault.TIMEOUT_AFTER_PROCESSING)
+    await make_delivery().deliver(handoff_id)
+    assert (await load(container, handoff_id)).status is HandoffStatus.PENDING
+
+    clock.advance(timedelta(hours=23))  # the retry was planned in time but ran late
+    await make_delivery(worker="worker-2").deliver(handoff_id)
+
+    assert (await load(container, handoff_id)).status is HandoffStatus.NEEDS_REVIEW
+    assert crm_account(container, ACME).calls == 1
 
 
 async def test_crm_b_is_never_retried_automatically(

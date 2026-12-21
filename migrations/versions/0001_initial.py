@@ -40,6 +40,7 @@ def upgrade() -> None:
         sa.Column("first_attempt_at", TIMESTAMP),
         sa.Column("external_id", sa.Text),
         sa.Column("last_error", sa.Text),
+        sa.Column("outcome_unknown", sa.Boolean, nullable=False, server_default=sa.false()),
         sa.Column("version", sa.Integer, nullable=False),
         sa.Column("created_at", TIMESTAMP, nullable=False),
         sa.Column("updated_at", TIMESTAMP, nullable=False),
@@ -63,9 +64,9 @@ def upgrade() -> None:
         postgresql_where=sa.text("status = 'in_progress'"),
     )
     op.create_index(
-        "ix_handoffs_due",
+        "ix_handoffs_company_due",
         "handoffs",
-        ["next_attempt_at"],
+        ["company_id", "next_attempt_at"],
         postgresql_where=sa.text("status = 'pending'"),
     )
     op.create_index("ix_handoffs_company_status", "handoffs", ["company_id", "status"])

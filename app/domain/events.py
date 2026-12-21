@@ -72,6 +72,7 @@ class LateOutcomeObserved(DomainEvent):
 class HandoffRequeued(WorkScheduled):
     operator_id: OperatorId
     note: str
+    confirmed_absent_in_crm: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

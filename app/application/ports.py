@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from types import TracebackType
@@ -36,7 +37,11 @@ class HandoffRepository(Protocol):
 
     async def lock_expired_leases(self, now: datetime, limit: int) -> list[Handoff]: ...
 
-    async def lock_overdue(self, due_before: datetime, limit: int) -> list[Handoff]: ...
+    async def companies_with_overdue(self, due_before: datetime) -> list[CompanyId]: ...
+
+    async def lock_overdue(
+        self, company_ids: Sequence[CompanyId], due_before: datetime, limit: int
+    ) -> list[Handoff]: ...
 
     async def list_by_status(
         self, company_id: CompanyId, status: HandoffStatus, limit: int

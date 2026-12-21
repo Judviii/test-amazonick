@@ -116,7 +116,7 @@ async def test_resend_that_may_duplicate_needs_confirmation(
     }
 
 
-async def test_resend_under_a_live_idempotency_key_needs_no_confirmation(
+async def test_resend_after_a_rejection_needs_no_confirmation(
     api: AsyncClient, container: Container, make_delivery: DeliveryFactory
 ) -> None:
     handoff_id = await accept(container, ACME)

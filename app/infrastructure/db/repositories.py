@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
@@ -61,10 +62,25 @@ class SqlHandoffRepository:
         rows = (await self._connection.execute(statement)).mappings().all()
         return [self._track(handoff_from_row(row)) for row in rows]
 
-    async def lock_overdue(self, due_before: datetime, limit: int) -> list[Handoff]:
+    async def companies_with_overdue(self, due_before: datetime) -> list[CompanyId]:
+        overdue = select(handoffs.c.id).where(
+            handoffs.c.company_id == companies.c.id,
+            handoffs.c.status == HandoffStatus.PENDING,
+            handoffs.c.next_attempt_at < due_before,
+        )
+        statement = select(companies.c.id).where(overdue.exists()).order_by(companies.c.id)
+        rows = await self._connection.execute(statement)
+        return [CompanyId(company_id) for company_id in rows.scalars()]
+
+    async def lock_overdue(
+        self, company_ids: Sequence[CompanyId], due_before: datetime, limit: int
+    ) -> list[Handoff]:
+        if not company_ids:
+            return []
         statement = (
             select(handoffs)
             .where(
+                handoffs.c.company_id.in_(company_ids),
                 handoffs.c.status == HandoffStatus.PENDING,
                 handoffs.c.next_attempt_at < due_before,
             )

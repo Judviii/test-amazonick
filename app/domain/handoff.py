@@ -34,6 +34,7 @@ class Handoff:
     first_attempt_at: datetime | None = None
     external_id: str | None = None
     last_error: str | None = None
+    outcome_unknown: bool = False
     version: int = 1
     pending_events: list[events.DomainEvent] = field(default_factory=list, repr=False)
 
@@ -87,6 +88,10 @@ class Handoff:
         self._move_to(Status.PENDING, now)
         self._record(events.DeliveryDeferred(occurred_at=now, available_at=until, reason=reason))
 
+    def hold_for_review(self, review: RequireReview, now: datetime) -> None:
+        self._require("hold for review", Status.PENDING)
+        self._hold_for_review(review.reason, now)
+
     def request_redelivery(self, reason: str, now: datetime) -> None:
         self._require("redeliver", Status.PENDING)
         self._record(events.RedeliveryRequested(occurred_at=now, available_at=now, reason=reason))
@@ -115,16 +120,28 @@ class Handoff:
             self._complete(resolution.external_id, now)
 
     def requeue(
-        self, operator_id: OperatorId, note: str, expected_version: int, now: datetime
+        self,
+        operator_id: OperatorId,
+        note: str,
+        expected_version: int,
+        now: datetime,
+        *,
+        confirmed_absent_in_crm: bool = False,
     ) -> None:
         self._ensure_version(expected_version)
         self._require("requeue", Status.NEEDS_REVIEW, Status.FAILED)
         self.attempts = 0  # a fresh retry budget; first_attempt_at is kept for the key's age
         self.next_attempt_at = now
+        if confirmed_absent_in_crm:
+            self.outcome_unknown = False
         self._move_to(Status.PENDING, now)
         self._record(
             events.HandoffRequeued(
-                occurred_at=now, available_at=now, operator_id=operator_id, note=note
+                occurred_at=now,
+                available_at=now,
+                operator_id=operator_id,
+                note=note,
+                confirmed_absent_in_crm=confirmed_absent_in_crm,
             )
         )
 
@@ -162,9 +179,10 @@ class Handoff:
         match resolution:
             case Complete(external_id):
                 self._complete(external_id, now)
-            case ScheduleRetry(at, reason):
+            case ScheduleRetry(at, reason, outcome_unknown):
                 self.next_attempt_at = at
                 self.last_error = reason
+                self.outcome_unknown = self.outcome_unknown or outcome_unknown
                 self._move_to(Status.PENDING, now)
                 self._record(
                     events.RetryScheduled(
@@ -172,13 +190,17 @@ class Handoff:
                     )
                 )
             case RequireReview(reason):
-                self.last_error = reason
-                self._move_to(Status.NEEDS_REVIEW, now)
-                self._record(events.ReviewRequired(occurred_at=now, reason=reason))
+                self._hold_for_review(reason, now)
             case Fail(reason):
                 self.last_error = reason
                 self._move_to(Status.FAILED, now)
                 self._record(events.HandoffFailed(occurred_at=now, reason=reason))
+
+    def _hold_for_review(self, reason: str, now: datetime) -> None:
+        self.last_error = reason
+        self.outcome_unknown = True
+        self._move_to(Status.NEEDS_REVIEW, now)
+        self._record(events.ReviewRequired(occurred_at=now, reason=reason))
 
     def _complete(self, external_id: str, now: datetime) -> None:
         self.external_id = external_id

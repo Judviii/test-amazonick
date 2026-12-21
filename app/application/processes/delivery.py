@@ -57,35 +57,44 @@ class DeliveryProcess:
 
     async def _start_attempt(self, handoff_id: HandoffId) -> _Attempt | None:
         async with self._uow_factory() as uow:
+            now = self._clock.now()
             handoff = await uow.handoffs.get(handoff_id, for_update=True)
-            if handoff is None or not handoff.is_due(self._clock.now()):
+            if handoff is None or not handoff.is_due(now):
                 return None
             company = await uow.companies.get(handoff.company_id)
             if company is None:
                 raise LookupError(f"company {handoff.company_id} of handoff {handoff_id} is gone")
+            crm = self._crm_directory.for_company(company)
 
-            now = self._clock.now()
+            review = self._policy.check_send(handoff, crm.capabilities, now)
+            if review is not None:
+                handoff.hold_for_review(review, now)
+                await uow.commit()
+                return None
+
             wait = await self._throttle.acquire(company, handoff_id, now)
             if wait is not None:
                 handoff.defer(now + wait, "company CRM limit reached", now)
                 await uow.commit()
                 return None
 
-            lease = handoff.start_attempt(self._worker_id, now, self._lease_ttl)
-            await uow.commit()
-        crm = self._crm_directory.for_company(company)
+            try:
+                lease = handoff.start_attempt(self._worker_id, now, self._lease_ttl)
+                await uow.commit()
+            except BaseException:
+                await self._throttle.release(company.id, handoff_id)
+                raise
         return _Attempt(handoff_id, company.id, lease, handoff.payload, crm)
 
     async def _record(self, attempt: _Attempt, outcome: CrmOutcome) -> Resolution:
         async with self._uow_factory() as uow:
+            now = self._clock.now()
             handoff = await uow.handoffs.get(attempt.handoff_id, for_update=True)
             if handoff is None:
                 raise LookupError(f"handoff {attempt.handoff_id} disappeared")
-            resolution = self._policy.decide(
-                handoff, outcome, attempt.crm.capabilities, self._clock.now()
-            )
+            resolution = self._policy.decide(handoff, outcome, attempt.crm.capabilities, now)
             try:
-                handoff.resolve(attempt.lease, resolution, self._clock.now())
+                handoff.resolve(attempt.lease, resolution, now)
             except LeaseLost:
                 logger.warning(
                     "late outcome for %s: lease %s lost, outcome %s",
@@ -93,6 +102,6 @@ class DeliveryProcess:
                     attempt.lease.token,
                     type(outcome).__name__,
                 )
-                handoff.record_late_outcome(attempt.lease, resolution, self._clock.now())
+                handoff.record_late_outcome(attempt.lease, resolution, now)
             await uow.commit()
         return resolution
