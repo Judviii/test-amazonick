@@ -38,10 +38,16 @@ class RedisDeliveryQueue:
     def __init__(self, redis: Redis) -> None:
         self._redis = redis
 
-    async def backlog(self, company_id: CompanyId) -> int:
-        # Acknowledged messages are deleted, so the stream holds exactly the
+    async def backlogs(self, company_ids: Sequence[CompanyId]) -> dict[CompanyId, int]:
+        # Acknowledged messages are deleted, so a stream holds exactly the
         # messages that are waiting or in flight.
-        return int(await self._redis.xlen(stream_key(company_id)))
+        async with self._redis.pipeline(transaction=False) as pipe:
+            for company_id in company_ids:
+                pipe.xlen(stream_key(company_id))
+            lengths = await pipe.execute()
+        return {
+            company_id: int(length) for company_id, length in zip(company_ids, lengths, strict=True)
+        }
 
 
 CONSUMER_GROUP = "workers"

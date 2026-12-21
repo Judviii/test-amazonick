@@ -60,6 +60,11 @@ class TestIntakeApi:
 
         assert response.status_code == 409
 
+    async def test_oversized_payload_is_rejected(self, api: AsyncClient) -> None:
+        response = await self._submit(api, "evt-1", {"notes": "x" * 20_000})
+
+        assert response.status_code == 422
+
     async def test_unknown_api_key_is_rejected(self, api: AsyncClient) -> None:
         response = await api.post(
             "/v1/handoffs",

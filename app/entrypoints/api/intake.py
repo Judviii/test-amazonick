@@ -1,8 +1,9 @@
+import json
 from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Response, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.application.processes.intake import SubmitHandoff
 from app.domain.values import EventId, Payload
@@ -11,9 +12,19 @@ from app.entrypoints.api.dependencies import CompanyDep, ContainerDep
 router = APIRouter(prefix="/v1/handoffs", tags=["intake"])
 
 
+MAX_PAYLOAD_BYTES = 16 * 1024
+
+
 class HandoffSubmission(BaseModel):
     event_id: str = Field(min_length=1, max_length=200)
     payload: dict[str, Any]
+
+    @field_validator("payload")
+    @classmethod
+    def payload_fits(cls, payload: dict[str, Any]) -> dict[str, Any]:
+        if len(json.dumps(payload).encode()) > MAX_PAYLOAD_BYTES:
+            raise ValueError(f"payload is larger than {MAX_PAYLOAD_BYTES} bytes")
+        return payload
 
 
 class HandoffReceipt(BaseModel):

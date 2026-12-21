@@ -23,6 +23,10 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name="pk_companies"),
         sa.UniqueConstraint("api_key_hash", name="uq_companies_api_key_hash"),
         sa.CheckConstraint("crm_kind IN ('crm_a', 'crm_b')", name="ck_companies_crm_kind"),
+        sa.CheckConstraint(
+            "requests_per_second > 0 AND burst >= 1 AND max_in_flight >= 1",
+            name="ck_companies_positive_limits",
+        ),
     )
 
     op.create_table(

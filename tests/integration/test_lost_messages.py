@@ -5,10 +5,9 @@ from datetime import timedelta
 
 import pytest
 
-from app.application.processes.reconciliation import ReconciliationProcess
 from app.bootstrap import Container
 from app.domain.values import HandoffStatus
-from app.infrastructure.redis.streams import RedisDeliveryQueue, stream_key
+from app.infrastructure.redis.streams import stream_key
 from tests.fakes import FakeClock
 from tests.integration.support import (
     ACME,
@@ -68,17 +67,9 @@ async def test_one_company_backlog_does_not_hide_another_company_lost_message(
     lost = await accept(container, GLOBEX)
     await container.dispatcher().dispatch_due()
     await container.redis.delete(stream_key(GLOBEX))  # only GLOBEX's message is lost
-    reconciliation = ReconciliationProcess(
-        container.unit_of_work,
-        container.crm,
-        RedisDeliveryQueue(container.redis),
-        container.delivery_policy,
-        container.clock,
-        batch_size=1,
-    )
 
     clock.advance(PAST_GRACE)
-    redelivered = await reconciliation.redeliver_lost_messages()
+    redelivered = await container.reconciliation(batch_size=1).redeliver_lost_messages()
     await container.dispatcher().dispatch_due()
 
     assert redelivered == 1

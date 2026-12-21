@@ -49,7 +49,8 @@ class ReconciliationProcess:
             # not a loss. Picking companies first keeps one company's backlog from
             # filling the batch and hiding other companies' lost messages.
             candidates = await uow.handoffs.companies_with_overdue(due_before)
-            stalled = [company for company in candidates if await self._queue.backlog(company) == 0]
+            backlogs = await self._queue.backlogs(candidates)
+            stalled = [company for company in candidates if backlogs[company] == 0]
             overdue = await uow.handoffs.lock_overdue(stalled, due_before, self._batch_size)
             for handoff in overdue:
                 handoff.request_redelivery("delivery message lost", now)

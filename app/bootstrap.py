@@ -59,13 +59,14 @@ class Container:
             self.settings.lease_ttl,
         )
 
-    def reconciliation(self) -> ReconciliationProcess:
+    def reconciliation(self, batch_size: int = 100) -> ReconciliationProcess:
         return ReconciliationProcess(
             self.unit_of_work,
             self.crm,
             RedisDeliveryQueue(self.redis),
             self.delivery_policy,
             self.clock,
+            batch_size=batch_size,
         )
 
     def recovery(self) -> RecoveryProcess:

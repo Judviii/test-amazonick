@@ -74,7 +74,7 @@ class CrmThrottle(Protocol):
 
 
 class DeliveryQueue(Protocol):
-    async def backlog(self, company_id: CompanyId) -> int: ...
+    async def backlogs(self, company_ids: Sequence[CompanyId]) -> dict[CompanyId, int]: ...
 
 
 class UnitOfWork(Protocol):

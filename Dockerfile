@@ -17,7 +17,9 @@ FROM base AS app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
-COPY . .
+COPY alembic.ini ./
+COPY migrations ./migrations
+COPY app ./app
 RUN uv sync --frozen --no-dev
 
 RUN useradd --system --no-create-home app
@@ -28,3 +30,4 @@ FROM app AS test
 
 USER root
 RUN uv sync --frozen
+COPY tests ./tests

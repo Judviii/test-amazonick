@@ -5,10 +5,13 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import insert
+from sqlalchemy.exc import IntegrityError
 
 from app.bootstrap import Container
 from app.domain.company import Company, CrmKind, DeliveryLimits
 from app.domain.values import CompanyId, HandoffId, HandoffStatus, WorkerId
+from app.infrastructure.db.tables import companies
 from tests.fakes import FakeClock
 from tests.integration.support import (
     ACME,
@@ -85,6 +88,24 @@ class TestThrottle:
         ready = await throttle.with_capacity([ACME, GLOBEX], clock.now())
 
         assert ready == [GLOBEX]
+
+    @pytest.mark.parametrize(
+        "limits",
+        [
+            {"requests_per_second": 0, "burst": 20, "max_in_flight": 5},
+            {"requests_per_second": 5, "burst": 0, "max_in_flight": 5},
+            {"requests_per_second": 5, "burst": 20, "max_in_flight": 0},
+        ],
+        ids=["no-rate", "no-burst", "no-slots"],
+    )
+    async def test_company_limits_must_allow_some_traffic(
+        self, container: Container, limits: dict[str, float]
+    ) -> None:
+        company_row = {"id": "initech", "api_key_hash": "x", "crm_kind": "crm_a", **limits}
+
+        with pytest.raises(IntegrityError):
+            async with container.engine.begin() as connection:
+                await connection.execute(insert(companies).values(company_row))
 
 
 class TestFairReading:

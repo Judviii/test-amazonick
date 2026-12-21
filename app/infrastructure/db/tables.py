@@ -52,6 +52,9 @@ companies = Table(
     Column("max_in_flight", Integer, nullable=False),
     Column("created_at", TIMESTAMP, nullable=False, server_default=func.now()),
     CheckConstraint(_one_of("crm_kind", CrmKind), name="crm_kind"),
+    CheckConstraint(
+        "requests_per_second > 0 AND burst >= 1 AND max_in_flight >= 1", name="positive_limits"
+    ),
 )
 
 handoffs = Table(
